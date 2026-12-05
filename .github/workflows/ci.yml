@@ -113,8 +113,10 @@ jobs:
         include:
           - os: ubuntu-latest
             features: --all-features
+          # Mach-O allows 255 sections per object file, and defmt puts each interned
+          # string in its own section, so the lsm6dsv-registers unit tests do not compile.
           - os: macos-latest
-            features: --all-features
+            features: --features=async,coordinate-frame,lsm6dsv16x
           # MSVC's link.exe keeps unused references, so defmt fails to link without a
           # logger. Host tests have none; clippy and the embedded builds cover defmt.
           - os: windows-latest
