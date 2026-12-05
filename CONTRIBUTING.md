@@ -38,7 +38,7 @@ what a change needs before a merge.
 | `task build:embedded` | Builds the `no_std` crates for Cortex-M0+, Cortex-M4F and RISC-V |
 | `task kani` | Runs the Kani proof harnesses |
 | `task fuzz:smoke` | Runs each fuzz target for a short time (needs nightly) |
-| `task ci` | Runs all CI steps. Run it before you open a PR |
+| `task ci` | Runs the CI steps except coverage, semver and wokwi. Run it before you open a PR |
 | `task clean` | Removes the build output. It keeps fuzz corpora and crash artifacts |
 
 ## Code style
