@@ -5,6 +5,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/sunsided/lsm6dsv/compare/lsm6dsv-registers-v0.3.2...lsm6dsv-registers-v0.4.0) - 2026-12-05
+
 ### Changed
 
 - Hardened the code to the shared lint profile (pedantic clippy plus the safety-critical
