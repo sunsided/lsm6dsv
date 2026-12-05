@@ -1,0 +1,18 @@
+# https://github.com/crate-ci/typos/blob/master/docs/reference.md
+[files]
+extend-exclude = [
+  "*.lock",
+  "LICENSES/**",
+  "LICENSE-*",
+]
+
+[default.extend-words]
+# Project-specific words typos flags wrongly, e.g. `ser = "ser"`. Keep each entry justified.
+# OIS (optical image stabilization) and EIS (electronic image stabilization) interfaces of the
+# LSM6DSV: `Spi2StatusRegOis`, `SPI2_CTRL1_OIS`, `FifoTag::GyroEis`.
+ois = "ois"
+eis = "eis"
+# Register names from the LSM6DSV register map: INT_THS_L_REG family and `*_THS` fields.
+ths = "ths"
+
+[default.extend-identifiers]
