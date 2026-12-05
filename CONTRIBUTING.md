@@ -86,8 +86,9 @@ hook and CI check the branch name. Bot branches (`release/*` from release-plz,
 - Keep the subject to 72 characters or fewer. Start it with a capital letter. Do not end it
   with a period. Then add a blank line and a body that explains *why*. The `commit-msg` hook
   checks the subject.
-- The first verb of the subject (Add, Fix, Remove, ...) sets only the version bump. For
-  incompatible changes, write a `BREAKING CHANGE:` line in the body.
+- The subject verb does not set the version bump. release-plz finds API breaks with
+  cargo-semver-checks; for a behavior change it cannot see, write a `BREAKING CHANGE:` line in
+  the body.
 - A PR merges with a merge commit, or as a squash. A squash uses the PR title and
   description. Write both with care. GitHub deletes the head branch after the merge.
 - Keep PRs focused. CI must be green.
