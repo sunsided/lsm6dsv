@@ -27,7 +27,7 @@ summary: Crate metadata, a version for each crate, deny policy, release-plz and 
   `publish-crates-io.yml` publishes from the tag in the `crates-io` environment. It uses
   trusted publishing (`id-token: write`, no `CARGO_REGISTRY_TOKEN`). Keep this setup.
 - Subject verbs do not set the bump (`release-plz.toml`): semver_check finds API breaks, and a `Breaking:`
-  line (or `BREAKING CHANGE:`) in the commit body marks a behavior break.
+  line of its own (or `BREAKING CHANGE:`) in the commit body marks a behavior break.
   release-plz writes no changelog entries: the `[changelog]` body renders only the version
   heading. In 0.x, an addition is a patch bump and a breaking change is a minor bump. A
   `custom_major_increment_regex` on a 0.x crate is a bug. It moves the crate to 1.0.0. Flag a
