@@ -5,8 +5,10 @@ name: Wokwi chip release
 on:
   push:
     tags:
-      # The driver crate's tag; the other crates are tagged <crate>-vX.Y.Z.
+      # The driver crate's tags (releases and pre-releases); the other crates are tagged
+      # <crate>-vX.Y.Z.
       - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
 
 permissions: {}
 
