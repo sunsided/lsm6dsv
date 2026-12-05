@@ -17,7 +17,10 @@ use crate::types::TimestampDecimation;
 use bitfield_struct::bitfield;
 
 /// Register addresses of this bank.
-#[allow(non_camel_case_types)]
+#[expect(
+    non_camel_case_types,
+    reason = "the variants carry the register names of the datasheet"
+)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(u8)]
@@ -243,6 +246,11 @@ pub enum RegisterAddress {
 
 impl RegisterAddress {
     /// Returns the address of a register.
+    #[must_use]
+    #[expect(
+        clippy::as_conversions,
+        reason = "the enum is `repr(u8)` and fieldless, so the cast is lossless"
+    )]
     pub const fn addr(&self) -> u8 {
         *self as u8
     }
@@ -287,7 +295,7 @@ writable_register!(FuncCfgAccess, RegisterAddress::FUNC_CFG_ACCESS, Bank::Main);
 
 /// [`PIN_CTRL`](RegisterAddress::PIN_CTRL) (02h), R/W
 ///
-/// SDO, OCS_Aux, SDO_Aux pins pull-up register (R/W). This register is not reset during the software reset.
+/// SDO, `OCS_Aux`, `SDO_Aux` pins pull-up register (R/W). This register is not reset during the software reset.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -408,12 +416,12 @@ writable_register!(FifoCtrl2, RegisterAddress::FIFO_CTRL2, Bank::Main);
 pub struct FifoCtrl3 {
     /// `BDR_XL` (bits 3:0).
     ///
-    /// See [`DataRate`](crate::DataRate).
+    /// See [`DataRate`].
     #[bits(4)]
     pub bdr_xl: DataRate,
     /// `BDR_GY` (bits 7:4).
     ///
-    /// See [`DataRate`](crate::DataRate).
+    /// See [`DataRate`].
     #[bits(4)]
     pub bdr_gy: DataRate,
 }
@@ -429,7 +437,7 @@ writable_register!(FifoCtrl3, RegisterAddress::FIFO_CTRL3, Bank::Main);
 pub struct FifoCtrl4 {
     /// `FIFO_MODE` (bits 2:0).
     ///
-    /// See [`FifoMode`](crate::FifoMode).
+    /// See [`FifoMode`].
     #[bits(3)]
     pub fifo_mode: FifoMode,
     /// `G_EIS_FIFO_EN` (bit 3).
@@ -437,12 +445,12 @@ pub struct FifoCtrl4 {
     pub g_eis_fifo_en: bool,
     /// `ODR_T_BATCH` (bits 5:4).
     ///
-    /// See [`TemperatureBatchRate`](crate::TemperatureBatchRate).
+    /// See [`TemperatureBatchRate`].
     #[bits(2)]
     pub odr_t_batch: TemperatureBatchRate,
     /// `DEC_TS_BATCH` (bits 7:6).
     ///
-    /// See [`TimestampDecimation`](crate::TimestampDecimation).
+    /// See [`TimestampDecimation`].
     #[bits(2)]
     pub dec_ts_batch: TimestampDecimation,
 }
@@ -562,7 +570,7 @@ writable_register!(Int2Ctrl, RegisterAddress::INT2_CTRL, Bank::Main);
 
 /// [`WHO_AM_I`](RegisterAddress::WHO_AM_I) (0Fh), R
 ///
-/// WHO_AM_I register (R). This is a read-only register. Its value is fixed at 70h.
+/// `WHO_AM_I` register (R). This is a read-only register. Its value is fixed at 70h.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -583,12 +591,12 @@ readable_register!(WhoAmI, RegisterAddress::WHO_AM_I, Bank::Main);
 pub struct Ctrl1 {
     /// `ODR_XL` (bits 3:0).
     ///
-    /// See [`DataRate`](crate::DataRate).
+    /// See [`DataRate`].
     #[bits(4)]
     pub odr_xl: DataRate,
     /// `OP_MODE_XL` (bits 6:4).
     ///
-    /// See [`AccelMode`](crate::AccelMode).
+    /// See [`AccelMode`].
     #[bits(3)]
     pub op_mode_xl: AccelMode,
     #[bits(1)]
@@ -606,12 +614,12 @@ writable_register!(Ctrl1, RegisterAddress::CTRL1, Bank::Main);
 pub struct Ctrl2 {
     /// `ODR_G` (bits 3:0).
     ///
-    /// See [`DataRate`](crate::DataRate).
+    /// See [`DataRate`].
     #[bits(4)]
     pub odr_g: DataRate,
     /// `OP_MODE_G` (bits 6:4).
     ///
-    /// See [`GyroMode`](crate::GyroMode).
+    /// See [`GyroMode`].
     #[bits(3)]
     pub op_mode_g: GyroMode,
     #[bits(1)]
@@ -703,7 +711,7 @@ writable_register!(Ctrl5, RegisterAddress::CTRL5, Bank::Main);
 pub struct Ctrl6 {
     /// `FS_G` (bits 3:0).
     ///
-    /// See [`GyroFullScale`](crate::GyroFullScale).
+    /// See [`GyroFullScale`].
     #[bits(4)]
     pub fs_g: GyroFullScale,
     /// `LPF1_G_BW` (bits 6:4).
@@ -771,7 +779,7 @@ writable_register!(Ctrl7, RegisterAddress::CTRL7, Bank::Main);
 pub struct Ctrl8 {
     /// `FS_XL` (bits 1:0).
     ///
-    /// See [`AccelFullScale`](crate::AccelFullScale).
+    /// See [`AccelFullScale`].
     #[bits(2)]
     pub fs_xl: AccelFullScale,
     #[bits(1)]
@@ -783,7 +791,7 @@ pub struct Ctrl8 {
     __not_used1: u8,
     /// `HP_LPF2_XL_BW` (bits 7:5).
     ///
-    /// See [`AccelBandwidth`](crate::AccelBandwidth).
+    /// See [`AccelBandwidth`].
     #[bits(3)]
     pub hp_lpf2_xl_bw: AccelBandwidth,
 }
@@ -832,12 +840,12 @@ writable_register!(Ctrl9, RegisterAddress::CTRL9, Bank::Main);
 pub struct Ctrl10 {
     /// `ST_XL` (bits 1:0).
     ///
-    /// See [`SelfTestMode`](crate::SelfTestMode).
+    /// See [`SelfTestMode`].
     #[bits(2)]
     pub st_xl: SelfTestMode,
     /// `ST_G` (bits 3:2).
     ///
-    /// See [`SelfTestMode`](crate::SelfTestMode).
+    /// See [`SelfTestMode`].
     #[bits(2)]
     pub st_g: SelfTestMode,
     #[bits(2)]
@@ -952,7 +960,7 @@ readable_register!(AllIntSrc, RegisterAddress::ALL_INT_SRC, Bank::Main);
 #[cfg_attr(docsrs, doc(cfg(feature = "lsm6dsv16x")))]
 /// [`STATUS_REG`](RegisterAddress::STATUS_REG) (1Eh), R
 ///
-/// The STATUS_REG register is read by the primary interface SPI/I²C & MIPI I3C® (R).
+/// The `STATUS_REG` register is read by the primary interface SPI/I²C & MIPI I3C® (R).
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -989,7 +997,7 @@ readable_register!(StatusReg, RegisterAddress::STATUS_REG, Bank::Main);
 #[cfg(not(feature = "lsm6dsv16x"))]
 /// [`STATUS_REG`](RegisterAddress::STATUS_REG) (1Eh), R
 ///
-/// The STATUS_REG register is read by the primary interface SPI/I²C & MIPI I3C® (R).
+/// The `STATUS_REG` register is read by the primary interface SPI/I²C & MIPI I3C® (R).
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -1513,7 +1521,7 @@ readable_register!(Timestamp2, RegisterAddress::TIMESTAMP2, Bank::Main);
 
 /// [`TIMESTAMP3`](RegisterAddress::TIMESTAMP3) (43h), R
 ///
-/// 9.44 UI_STATUS_REG_OIS (44h) . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 85.
+/// 9.44 `UI_STATUS_REG_OIS` (44h) . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 85.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -2342,7 +2350,7 @@ writable_register!(UiIntOis, RegisterAddress::UI_INT_OIS, Bank::Main);
 
 /// [`UI_CTRL1_OIS`](RegisterAddress::UI_CTRL1_OIS) (70h), R/W
 ///
-/// The primary interface can write this register when the OIS_CTRL_FROM_UI bit in the FUNC_CFG_ACCESS.
+/// The primary interface can write this register when the `OIS_CTRL_FROM_UI` bit in the `FUNC_CFG_ACCESS`.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -2369,7 +2377,7 @@ writable_register!(UiCtrl1Ois, RegisterAddress::UI_CTRL1_OIS, Bank::Main);
 
 /// [`UI_CTRL2_OIS`](RegisterAddress::UI_CTRL2_OIS) (71h), R/W
 ///
-/// The primary interface can write this register when the OIS_CTRL_FROM_UI bit in the FUNC_CFG_ACCESS.
+/// The primary interface can write this register when the `OIS_CTRL_FROM_UI` bit in the `FUNC_CFG_ACCESS`.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -2388,7 +2396,7 @@ writable_register!(UiCtrl2Ois, RegisterAddress::UI_CTRL2_OIS, Bank::Main);
 
 /// [`UI_CTRL3_OIS`](RegisterAddress::UI_CTRL3_OIS) (72h), R/W
 ///
-/// The primary interface can write this register when the OIS_CTRL_FROM_UI bit in the FUNC_CFG_ACCESS.
+/// The primary interface can write this register when the `OIS_CTRL_FROM_UI` bit in the `FUNC_CFG_ACCESS`.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -2409,7 +2417,7 @@ writable_register!(UiCtrl3Ois, RegisterAddress::UI_CTRL3_OIS, Bank::Main);
 
 /// [`X_OFS_USR`](RegisterAddress::X_OFS_USR) (73h), R/W
 ///
-/// Accelerometer X-axis user offset correction (R/W). The offset value set in the X_OFS_USR offset register is.
+/// Accelerometer X-axis user offset correction (R/W). The offset value set in the `X_OFS_USR` offset register is.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -2423,7 +2431,7 @@ writable_register!(XOfsUsr, RegisterAddress::X_OFS_USR, Bank::Main);
 
 /// [`Y_OFS_USR`](RegisterAddress::Y_OFS_USR) (74h), R/W
 ///
-/// Accelerometer Y-axis user offset correction (R/W). The offset value set in the Y_OFS_USR offset register is.
+/// Accelerometer Y-axis user offset correction (R/W). The offset value set in the `Y_OFS_USR` offset register is.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -2437,7 +2445,7 @@ writable_register!(YOfsUsr, RegisterAddress::Y_OFS_USR, Bank::Main);
 
 /// [`Z_OFS_USR`](RegisterAddress::Z_OFS_USR) (75h), R/W
 ///
-/// Accelerometer Z-axis user offset correction (R/W). The offset value set in the Z_OFS_USR offset register is.
+/// Accelerometer Z-axis user offset correction (R/W). The offset value set in the `Z_OFS_USR` offset register is.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -2463,7 +2471,7 @@ pub struct FifoDataOutTag {
     pub tag_cnt: u8,
     /// `TAG_SENSOR` (bits 7:3).
     ///
-    /// See [`FifoTag`](crate::FifoTag).
+    /// See [`FifoTag`].
     #[bits(5, access = RO, default = 0)]
     pub tag_sensor: FifoTag,
 }

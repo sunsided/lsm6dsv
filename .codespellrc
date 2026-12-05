@@ -1,3 +1,0 @@
-[codespell]
-ignore-words-list = crate,ois
-skip = .git,*.lock,target

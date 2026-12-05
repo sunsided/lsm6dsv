@@ -2,7 +2,7 @@
 
 wokwi.com no longer compiles Rust online, so this demo uses an Arduino sketch. It speaks
 raw I²C to the same LSM6DSV chip and prints acceleration and angular rate in the same
-format as the [Rust example](../esp32c3). The chip is loaded from this repository's GitHub
+format as the [Rust example](https://github.com/sunsided/lsm6dsv/tree/main/examples/esp32c3). The chip is loaded from this repository's GitHub
 Release via the `dependencies` entry in `diagram.json`.
 
 Live project: <https://wokwi.com/projects/480780581314522113>

@@ -1,6 +1,27 @@
+# https://taskfile.dev
+# Keep `ci` in sync with .github/workflows/ci.yml: same checks, same flags.
 version: '3'
 
-# Mirrors .github/workflows/rust.yml. Pass extra arguments after `--`, e.g. `task test -- fifo`.
+includes:
+  fuzz:
+    taskfile: fuzz/Taskfile.dist.yaml
+    dir: fuzz
+    optional: true
+
+vars:
+  # Prefer cargo-nextest when installed; fall back to cargo test.
+  NEXTEST:
+    sh: cargo nextest --version >/dev/null 2>&1 && echo yes || echo no
+  # Branching model checked by lint:branch: github (main + feature/) or gitflow.
+  BRANCH_FLOW: github
+  # Cortex-M0+ (RP2040, no atomics), Cortex-M4F (STM32F4, nRF52), RISC-V (ESP32-C3).
+  EMBEDDED_TARGETS: thumbv6m-none-eabi thumbv7em-none-eabihf riscv32imc-unknown-none-elf
+  # The no_std crates; lsm6dsv-sim is host-only test support.
+  EMBEDDED_CRATES: -p lsm6dsv-registers -p lsm6dsv
+
+env:
+  # Newer nextest fails when a crate has no tests; warn instead (ignored by older versions).
+  NEXTEST_NO_TESTS: warn
 
 tasks:
   default:
@@ -9,74 +30,218 @@ tasks:
     silent: true
 
   build:
-    desc: Build the workspace with default, all and no default features
+    desc: Build all targets in the workspace for the host
     cmds:
-      - cargo build --workspace
-      - cargo build --workspace --all-features
-      - cargo build --workspace --no-default-features
+      - cargo build --workspace --all-targets --all-features {{.CLI_ARGS}}
+      - task: fuzz:build
+
+  build:embedded:
+    desc: Build the no_std crates for the embedded targets used in CI
+    cmds:
+      - for: { var: EMBEDDED_TARGETS, split: ' ' }
+        cmd: |
+          rustup target list --installed | grep -qx {{.ITEM}} || rustup target add {{.ITEM}}
+          cargo build {{.EMBEDDED_CRATES}} --all-features --target {{.ITEM}}
+
+  build:xtensa:
+    desc: Build the no_std crates for the Xtensa ESP32 (needs the esp toolchain from espup)
+    preconditions:
+      - sh: rustup toolchain list | grep -q '^esp'
+        msg: "esp toolchain not found - cargo install espup && espup install"
+    cmds:
+      - cargo +esp build {{.EMBEDDED_CRATES}} --all-features --target xtensa-esp32-none-elf -Zbuild-std=core
 
   test:
-    desc: Run unit, integration and doc tests with default, all and no default features
+    desc: Run tests (nextest if installed, cargo test otherwise), then doctests
     cmds:
-      - cargo test --workspace {{.CLI_ARGS}}
-      - cargo test --workspace --all-features {{.CLI_ARGS}}
-      - cargo test --workspace --no-default-features {{.CLI_ARGS}}
+      - cmd: cargo nextest run --workspace --all-features {{.CLI_ARGS}}
+        if: '[ "{{.NEXTEST}}" = "yes" ]'
+      - cmd: cargo test --workspace --all-targets --all-features {{.CLI_ARGS}}
+        if: '[ "{{.NEXTEST}}" = "no" ]'
+      - task: test:doc
+
+  test:doc:
+    desc: Run doctests (nextest does not run them)
+    aliases: [test:docs]
+    cmds:
+      - cargo test --workspace --all-features --doc
+
+  test:prop:
+    desc: Run property tests with a high case count (PROPTEST_CASES, default 10000)
+    env:
+      PROPTEST_CASES: '{{.PROPTEST_CASES | default "10000"}}'
+    cmds:
+      # A nested `task` process inherits env; `task: test` would not.
+      - task test
+
+  kani:
+    desc: Run the Kani proof harnesses (#[kani::proof])
+    preconditions:
+      - sh: command -v cargo-kani
+        msg: "cargo-kani not found - cargo install --locked kani-verifier && cargo kani setup"
+    cmds:
+      - cargo kani --workspace
+
+  test:features:
+    desc: Run the tests with default and without default features (blocking driver only)
+    cmds:
+      - cargo test --workspace
+      - cargo test --workspace --no-default-features
 
   fmt:
-    desc: Format the workspace, the Wokwi chip and the ESP32-C3 example
+    desc: Format all Rust sources
     aliases: [format]
     cmds:
       - cargo fmt --all
-      - cd sim/wokwi-chip && cargo fmt
-      - cd examples/esp32c3 && cargo fmt
+      - task: fuzz:fmt
 
   fmt:check:
-    desc: Check formatting of the workspace
+    desc: Check formatting without modifying files
     cmds:
       - cargo fmt --all --check
 
   lint:
-    desc: Run clippy on the workspace with all features, denying warnings
+    desc: Run all linters
     cmds:
-      - cargo clippy --workspace --all-features --all-targets -- -D warnings
+      - task: lint:clippy
+      - task: lint:separators
+      - task: lint:readme
+      - task: lint:typos
+      - task: lint:mermaid
+      - task: lint:actions
+
+  lint:clippy:
+    desc: Clippy (pedantic, warnings as errors)
+    cmds:
+      - cargo clippy --workspace --all-targets --all-features -- -D warnings
 
   lint:fix:
-    desc: Apply clippy fixes to the workspace
+    desc: Auto-fix clippy findings and typos, then format (review the diff)
     aliases: [fix]
     cmds:
-      - cargo clippy --workspace --all-features --all-targets --fix --allow-dirty --allow-staged
+      - cargo clippy --workspace --all-targets --all-features --fix --allow-dirty --allow-staged
+      - typos --write-changes
+      - task: fmt
 
-  spell:
-    desc: Check for spelling mistakes
+  lint:separators:
+    desc: Fail on `// ----` style separator comments (split the file into modules instead)
+    cmds:
+      - "! grep -rnE --include='*.rs' --exclude-dir=target --exclude-dir=.git '^[[:space:]]*//+[[:space:]]*[-=*#~_/]{4,}' ."
+
+  lint:readme:
+    desc: Fail on relative links or images in README files (crates.io needs absolute URLs)
+    cmds:
+      # `if` instead of `! a | b`: Task's shell does not negate pipelines like bash does.
+      - |
+        if grep -rnoE --include='README.md' --exclude-dir=target --exclude-dir=.git '(\]\(|src=")[^)"]*' . \
+          | grep -vE ':(\]\(|src=")(https?://|#|mailto:)'; then
+          echo "use absolute URLs for these links"
+          exit 1
+        fi
+
+  lint:typos:
+    desc: Spell-check code and docs
     preconditions:
-      - sh: command -v codespell
-        msg: "codespell not found — pipx install codespell"
+      - sh: command -v typos
+        msg: "typos not found - cargo install --locked typos-cli"
     cmds:
-      - codespell
+      - typos
 
-  docs:
-    desc: Build the documentation
+  lint:mermaid:
+    desc: Render every mermaid diagram (Markdown and doc comments) to catch broken ones
     cmds:
-      - cargo doc --workspace --all-features --no-deps
+      # Passes without mermaid-cli when there are no diagrams; set MMDC to override the command.
+      - python3 scripts/lint-mermaid.py
+
+  lint:branch:
+    desc: Check the branch name against the branching model (BRANCH=..., default current)
+    cmds:
+      - sh scripts/check-branch.sh "{{.BRANCH}}" "{{.BRANCH_FLOW}}"
+
+  lint:actions:
+    desc: Lint GitHub Actions workflows (actionlint + zizmor)
+    preconditions:
+      - sh: command -v uvx
+        msg: "uvx not found - https://docs.astral.sh/uv/getting-started/installation/"
+    cmds:
+      # Run through uvx, not a local install: the snap build cannot read repos outside $HOME.
+      - uvx --from actionlint-py actionlint
+      - uvx zizmor .github/
+
+  doc:
+    desc: Build docs including private items, warnings as errors (mermaid diagrams rendered)
+    aliases: [docs]
+    env:
+      RUSTDOCFLAGS: -D warnings --html-in-header {{.ROOT_DIR}}/docs/mermaid.html
+    cmds:
+      - cargo doc --workspace --all-features --no-deps --document-private-items
 
   docs:open:
-    desc: Build the documentation and open it in a browser
+    desc: Build the documentation and open it in the browser
+    env:
+      RUSTDOCFLAGS: --html-in-header {{.ROOT_DIR}}/docs/mermaid.html
     cmds:
       - cargo doc --workspace --all-features --no-deps --open
 
-  coverage:
-    desc: Generate an HTML coverage report (the sim model is excluded)
+  deny:
+    desc: Check advisories, licenses, bans and sources
     preconditions:
-      - sh: command -v cargo-llvm-cov
-        msg: "cargo-llvm-cov not found — cargo install cargo-llvm-cov && rustup component add llvm-tools"
+      - sh: cargo deny --version
+        msg: "cargo-deny not found - cargo install --locked cargo-deny"
     cmds:
-      - cargo llvm-cov --workspace --all-features --ignore-filename-regex 'lsm6dsv-sim/' --html
+      - cargo deny --all-features check
+
+  msrv:
+    desc: Check every crate on its declared rust-version
+    preconditions:
+      - sh: cargo hack --version
+        msg: "cargo-hack not found - cargo install --locked cargo-hack"
+    cmds:
+      - cargo hack check --rust-version --workspace --all-targets --ignore-private
+
+  semver:
+    desc: Check published library crates for semver violations
+    preconditions:
+      - sh: cargo semver-checks --version
+        msg: "cargo-semver-checks not found - cargo install --locked cargo-semver-checks"
+    cmds:
+      - cargo semver-checks --workspace
+
+  coverage:
+    desc: Coverage report (lcov.info, gitignored; HTML with -- --html)
+    preconditions:
+      - sh: cargo llvm-cov --version
+        msg: "cargo-llvm-cov not found - cargo install --locked cargo-llvm-cov"
+    cmds:
+      - cmd: cargo llvm-cov nextest --workspace --all-features --lcov --output-path lcov.info {{.CLI_ARGS}}
+        if: '[ "{{.NEXTEST}}" = "yes" ]'
+      - cmd: cargo llvm-cov --workspace --all-features --lcov --output-path lcov.info {{.CLI_ARGS}}
+        if: '[ "{{.NEXTEST}}" = "no" ]'
+
+  # coverage (uploads to Codecov), semver (PR-only, compares against crates.io) and
+  # wokwi (needs a token) stay CI-only; run their tasks by hand.
+  ci:
+    desc: Run the CI checks locally (mirrors .github/workflows/ci.yml)
+    cmds:
+      - task: lint:branch
+      - task: fmt:check
+      - task: lint
+      - task: doc
+      - task: test
+      - task: test:features
+      - task: build:embedded
+      - task: deny
+      - task: msrv
+      - task: fuzz:build
+      - task: fuzz:lint
+      - task: examples
+      - task: kani
 
   chip:
     desc: Build the Wokwi custom chip (wasm)
     preconditions:
       - sh: rustup target list --installed | grep -q wasm32-unknown-unknown
-        msg: "wasm32 target missing — rustup target add wasm32-unknown-unknown"
+        msg: "wasm32 target missing - rustup target add wasm32-unknown-unknown"
     cmds:
       - sim/wokwi-chip/build.sh
 
@@ -85,12 +250,13 @@ tasks:
     dir: examples/esp32c3
     preconditions:
       - sh: rustup target list --installed | grep -q riscv32imc-unknown-none-elf
-        msg: "riscv32 target missing — rustup target add riscv32imc-unknown-none-elf"
+        msg: "riscv32 target missing - rustup target add riscv32imc-unknown-none-elf"
     cmds:
       - cargo build --release
 
-  lint:sim:
+  examples:
     desc: Check formatting and run clippy on the Wokwi chip and the ESP32-C3 example
+    aliases: [lint:sim, wokwi:lint]
     cmds:
       - cd sim/wokwi-chip && cargo fmt --check && cargo clippy --release -- -D warnings
       - cd examples/esp32c3 && cargo fmt --check && cargo clippy --release -- -D warnings
@@ -101,31 +267,17 @@ tasks:
     deps: [chip, firmware]
     preconditions:
       - sh: command -v wokwi-cli
-        msg: "wokwi-cli not found — curl -L https://wokwi.com/ci/install.sh | sh"
+        msg: "wokwi-cli not found - curl -L https://wokwi.com/ci/install.sh | sh"
       - sh: test -n "$WOKWI_CLI_TOKEN"
-        msg: "WOKWI_CLI_TOKEN not set — create one at https://wokwi.com/dashboard/ci"
+        msg: "WOKWI_CLI_TOKEN not set - create one at https://wokwi.com/dashboard/ci"
     cmds:
       - wokwi-cli --timeout 30000 --scenario scenarios/motion.yaml
 
-  check:
-    desc: Run all static checks (spelling, format, clippy, docs)
-    cmds:
-      - task: spell
-      - task: fmt:check
-      - task: lint
-      - task: docs
-
-  ci:
-    desc: Run the CI sequence locally (checks, build, tests, simulator lint)
-    cmds:
-      - task: check
-      - task: build
-      - task: test
-      - task: lint:sim
-
   clean:
-    desc: Remove build output of the workspace, the chip and the example
+    desc: Remove build output, including the chip and the example firmware
     cmds:
       - cargo clean
       - cd sim/wokwi-chip && cargo clean
       - cd examples/esp32c3 && cargo clean
+      - task: fuzz:clean
+      - rm -f lcov.info

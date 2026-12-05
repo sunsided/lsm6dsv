@@ -46,6 +46,7 @@ pub struct SelfTest {
 
 impl SelfTest {
     /// Whether the change of every axis is within the limits.
+    #[must_use]
     pub fn passed(&self) -> bool {
         self.change
             .iter()
@@ -73,11 +74,11 @@ impl SelfTest {
 
 /// The absolute difference of the averages, scaled.
 fn change(without: [i32; 3], with: [i32; 3], scale: f32) -> [f32; 3] {
-    let mut out = [0.0; 3];
+    let mut out = [0.0_f32; 3];
 
-    for axis in 0..3 {
-        let difference = (with[axis] - without[axis]) as f32 / SELF_TEST_SAMPLES as f32;
-        out[axis] = if difference < 0.0 {
+    for (out, (with, without)) in out.iter_mut().zip(with.into_iter().zip(without)) {
+        let difference = lsb_to_f32(with.saturating_sub(without)) / lsb_to_f32(SELF_TEST_SAMPLES);
+        *out = if difference < 0.0 {
             -difference
         } else {
             difference
@@ -87,10 +88,20 @@ fn change(without: [i32; 3], with: [i32; 3], scale: f32) -> [f32; 3] {
     out
 }
 
+/// Converts a sum of samples to `f32`.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_precision_loss,
+    reason = "a sum of a few `i16` samples stays below 2^24, which `f32` holds exactly"
+)]
+const fn lsb_to_f32(sum: i32) -> f32 {
+    sum as f32
+}
+
 /// Adds a sample to a sum.
 pub(crate) fn accumulate(sum: &mut [i32; 3], raw: [i16; 3]) {
     for (total, value) in sum.iter_mut().zip(raw) {
-        *total += i32::from(value);
+        *total = total.saturating_add(i32::from(value));
     }
 }
 
@@ -102,12 +113,15 @@ mod tests {
     fn accel_limits() {
         // 4098 LSB at ±4 g is 500 mg.
         let n = SELF_TEST_SAMPLES;
-        let result = SelfTest::accel([0, 0, 1000 * n], [4098 * n, -4098 * n, 1000 * n]);
+        let result = SelfTest::accel(
+            [0_i32, 0_i32, 1000_i32 * n],
+            [4098_i32 * n, -4098_i32 * n, 1000_i32 * n],
+        );
         assert!((result.change[0] - 499.956).abs() < 0.01);
         assert_eq!(result.change[2], 0.0);
         assert!(!result.passed());
 
-        let result = SelfTest::accel([0; 3], [4098 * n; 3]);
+        let result = SelfTest::accel([0_i32; 3], [4098_i32 * n; 3]);
         assert!(result.passed());
     }
 
@@ -115,7 +129,7 @@ mod tests {
     fn gyro_limits() {
         // 4096 LSB at ±2000 dps is 286.72 dps.
         let n = SELF_TEST_SAMPLES;
-        assert!(SelfTest::gyro([0; 3], [-4096 * n; 3]).passed());
-        assert!(!SelfTest::gyro([0; 3], [1000 * n; 3]).passed());
+        assert!(SelfTest::gyro([0_i32; 3], [-4096_i32 * n; 3]).passed());
+        assert!(!SelfTest::gyro([0_i32; 3], [1000_i32 * n; 3]).passed());
     }
 }

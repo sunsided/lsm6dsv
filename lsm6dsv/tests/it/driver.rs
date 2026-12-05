@@ -208,7 +208,7 @@ fn sensor_hub() {
     let m = model();
     let mut imu = Lsm6dsv::new(FakeI2c::new(&m));
     imu.set_sensor_hub_slave(1, 0x1E, 0x68, 6).unwrap();
-    assert_eq!(m.borrow().sensor_hub_register(0x18), 0x1E << 1 | 1);
+    assert_eq!(m.borrow().sensor_hub_register(0x18), 0x1E_u8 << 1_u32 | 1);
     assert_eq!(m.borrow().sensor_hub_register(0x19), 0x68);
     assert_eq!(m.borrow().sensor_hub_register(0x1A) & 0b111, 6);
     imu.set_sensor_hub(true, 2).unwrap();
@@ -315,13 +315,14 @@ fn self_test_passes_and_restores_configuration() {
 
 #[test]
 fn self_test_times_out_without_samples() {
-    let m = model();
-    let mut imu = Lsm6dsv::new(FakeI2c::new(&m));
-    // A delay that does not advance the model: no samples arrive.
+    /// A delay that does not advance the model: no samples arrive.
     struct NoDelay;
     impl embedded_hal::delay::DelayNs for NoDelay {
         fn delay_ns(&mut self, _: u32) {}
     }
+
+    let m = model();
+    let mut imu = Lsm6dsv::new(FakeI2c::new(&m));
 
     assert_eq!(imu.self_test_accel(&mut NoDelay), Err(Error::Timeout));
 }
@@ -334,11 +335,11 @@ fn filters() {
     assert_eq!(m.borrow().main_register(0x15) & 0x70, 0x50);
     assert_eq!(m.borrow().main_register(0x16) & 0x01, 0x01);
     imu.set_gyro_low_pass(None).unwrap();
-    assert_eq!(m.borrow().main_register(0x16) & 0x01, 0);
+    assert_eq!(m.borrow().main_register(0x16) & 0x01, 0_u8);
 
     imu.set_accel_filter(AccelFilter::HighPass(AccelBandwidth::Div100))
         .unwrap();
-    assert_eq!(m.borrow().main_register(0x17) >> 5, 0b100);
+    assert_eq!(m.borrow().main_register(0x17) >> 5_u32, 0b100);
     assert_eq!(m.borrow().main_register(0x18) & 0b11000, 0b10000);
     imu.set_accel_filter(AccelFilter::LowPass(AccelBandwidth::Div10))
         .unwrap();
@@ -360,5 +361,5 @@ fn configuration_sequence_invalidates_tracked_full_scales() {
 #[should_panic(expected = "one to four slaves")]
 fn sensor_hub_rejects_zero_slaves() {
     let m = model();
-    let _ = Lsm6dsv::new(FakeI2c::new(&m)).set_sensor_hub(true, 0);
+    Lsm6dsv::new(FakeI2c::new(&m)).set_sensor_hub(true, 0).ok();
 }

@@ -41,7 +41,8 @@ def describe(group, name):
     g = "adv" if group.endswith("_emb_adv") else group
     d = descriptions.get((g, name.upper()))
     if d and not re.match(r"^[A-Z0-9_]+$", d):
-        return d.rstrip(".")
+        # clippy::doc_markdown wants register names in backticks.
+        return re.sub(r"(?<![`\w])([A-Z][A-Z0-9]*_[A-Z0-9_]+)(?![`\w])", r"`\1`", d.rstrip("."))
     return None
 
 
@@ -154,7 +155,7 @@ def emit_struct(out, rust_name, reg_name, addr_doc, acc, fields, cfg, doc_extra)
             acc_attr += ", default = 0"  # bitfield-struct needs a raw default without a setter
         out.append(f"    /// `{fname.upper()}` ({bits}).\n")
         if enum:
-            out.append(f"    ///\n    /// See [`{enum}`](crate::{enum}).\n")
+            out.append(f"    ///\n    /// See [`{enum}`].\n")
         out.append(f"    #[bits({width}{acc_attr})]\n    pub {field_ident(fname)}: {ty},\n")
     out.append("}\n\n")
     if fields == [] or bit != 8:
@@ -177,7 +178,7 @@ def gen_bank(group):
     out.append("use bitfield_struct::bitfield;\n\n")
 
     # address enum (one variant per register, deduplicated across cfg variants)
-    out.append(f"/// Register addresses of this bank.\n#[allow(non_camel_case_types)]\n"
+    out.append(f"/// Register addresses of this bank.\n#[expect(\n    non_camel_case_types,\n    reason = \"the variants carry the register names of the datasheet\"\n)]\n"
                "#[derive(Debug, Copy, Clone, PartialEq, Eq)]\n"
                "#[cfg_attr(feature = \"defmt\", derive(defmt::Format))]\n#[repr(u8)]\n"
                f"pub enum {g['enum']} {{\n")
@@ -193,6 +194,7 @@ def gen_bank(group):
         out.append(f"    /// See [`{camel(name)}`]. {kind}.\n    {name} = 0x{addr:02X},\n")
     out.append("}\n\n")
     out.append(f"impl {g['enum']} {{\n    /// Returns the address of a register.\n"
+               "    #[must_use]\n    #[expect(\n        clippy::as_conversions,\n        reason = \"the enum is `repr(u8)` and fieldless, so the cast is lossless\"\n    )]\n"
                "    pub const fn addr(&self) -> u8 {\n        *self as u8\n    }\n}\n\n"
                f"impl From<{g['enum']}> for u8 {{\n    fn from(value: {g['enum']}) -> Self {{\n"
                "        value.addr()\n    }\n}\n\n")
@@ -217,7 +219,7 @@ def gen_advanced():
            "//! [`PageValue`](crate::PageValue) in the embedded functions bank.\n\n"
            "use bitfield_struct::bitfield;\n\n"]
     out.append("/// Advanced feature register addresses, encoded as `page << 8 | address`.\n"
-               "#[allow(non_camel_case_types)]\n#[derive(Debug, Copy, Clone, PartialEq, Eq)]\n"
+               "#[expect(\n    non_camel_case_types,\n    reason = \"the variants carry the register names of the datasheet\"\n)]\n#[derive(Debug, Copy, Clone, PartialEq, Eq)]\n"
                "#[cfg_attr(feature = \"defmt\", derive(defmt::Format))]\n#[repr(u16)]\n"
                "pub enum AdvancedRegisterAddress {\n")
     rows = []
@@ -233,9 +235,9 @@ def gen_advanced():
             out.append(f"    #[cfg({FEATURE})]\n")
         out.append(f"    /// See [`{camel(name)}`]. Page {page}.\n    {name} = 0x{page:X}{addr:02X},\n")
     out.append("}\n\nimpl AdvancedRegisterAddress {\n"
-               "    /// Returns the page number.\n    pub const fn page(&self) -> u8 {\n"
+               "    /// Returns the page number.\n    #[must_use]\n    #[expect(\n        clippy::as_conversions,\n        reason = \"the enum is `repr(u16)` and fieldless, and the shift leaves the 8 bits of the page\"\n    )]\n    pub const fn page(&self) -> u8 {\n"
                "        (*self as u16 >> 8) as u8\n    }\n\n"
-               "    /// Returns the address within the page.\n    pub const fn addr(&self) -> u8 {\n"
+               "    /// Returns the address within the page.\n    #[must_use]\n    #[expect(\n        clippy::as_conversions,\n        clippy::cast_possible_truncation,\n        reason = \"the enum is `repr(u16)` and fieldless, and the cast keeps the low byte, the address\"\n    )]\n    pub const fn addr(&self) -> u8 {\n"
                "        *self as u16 as u8\n    }\n}\n\n")
     for page, group, name, addr, fields, cfg in rows:
         acc = access(group, name)

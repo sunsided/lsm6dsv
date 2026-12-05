@@ -13,6 +13,11 @@
 // Enables the `doc_cfg` feature when the `docsrs` configuration attribute is defined.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+/// Doctests for the code examples in README.md (not part of the API).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_doctests {}
+
 /// Exports commonly used traits.
 pub mod prelude {
     pub use crate::{
@@ -28,6 +33,7 @@ pub mod prelude {
     pub use hardware_registers::{FromBits, HardwareRegister, ToBits, WritableHardwareRegister};
 }
 
+/// Implements the `hardware-registers` bit conversions for a type that converts from and to `u8`.
 macro_rules! bit_conversions {
     ($type:ident) => {
         impl $crate::prelude::ToBits for $type {
@@ -53,6 +59,7 @@ macro_rules! bit_conversions {
     };
 }
 
+/// Implements [`Register`] and the `hardware-registers` traits for a readable register of a bank.
 macro_rules! readable_register {
     ($type:ident, $addr:expr, $bank:expr) => {
         impl $crate::Register for $type {
@@ -62,22 +69,7 @@ macro_rules! readable_register {
 
         impl $crate::prelude::HardwareRegister<$crate::prelude::R1> for $type {}
 
-        impl
-            $crate::prelude::I2CRegister<
-                $crate::prelude::DeviceAddress7,
-                $crate::prelude::RegisterAddress8,
-                $crate::prelude::R1,
-            > for $type
-        {
-            type Backing = u8;
-
-            const DEFAULT_DEVICE_ADDRESS: $crate::prelude::DeviceAddress7 =
-                $crate::prelude::DeviceAddress7::new($crate::DEFAULT_DEVICE_ADDRESS);
-            const REGISTER_ADDRESS: $crate::prelude::RegisterAddress8 =
-                $crate::prelude::RegisterAddress8::new(($addr).addr());
-        }
-
-        impl $crate::prelude::SPIRegister<$crate::prelude::RegisterAddress8, $crate::prelude::R1>
+        impl ::hardware_registers::Register<$crate::prelude::RegisterAddress8, $crate::prelude::R1>
             for $type
         {
             type Backing = u8;
@@ -86,10 +78,27 @@ macro_rules! readable_register {
                 $crate::prelude::RegisterAddress8::new(($addr).addr());
         }
 
+        impl
+            $crate::prelude::I2CRegister<
+                $crate::prelude::DeviceAddress7,
+                $crate::prelude::RegisterAddress8,
+                $crate::prelude::R1,
+            > for $type
+        {
+            const DEFAULT_DEVICE_ADDRESS: $crate::prelude::DeviceAddress7 =
+                $crate::prelude::DeviceAddress7::new($crate::DEFAULT_DEVICE_ADDRESS);
+        }
+
+        impl $crate::prelude::SPIRegister<$crate::prelude::RegisterAddress8, $crate::prelude::R1>
+            for $type
+        {
+        }
+
         bit_conversions!($type);
     };
 }
 
+/// Implements [`WritableRegister`] and the readable traits for a read/write register of a bank.
 macro_rules! writable_register {
     ($type:ident, $addr:expr, $bank:expr) => {
         readable_register!($type, $addr, $bank);
@@ -98,6 +107,7 @@ macro_rules! writable_register {
     };
 }
 
+/// Implements the `hardware-registers` traits for a readable register of the SPI2 interface.
 macro_rules! readable_spi2_register {
     ($type:ident, $addr:expr) => {
         impl $crate::Spi2Register for $type {
@@ -106,7 +116,7 @@ macro_rules! readable_spi2_register {
 
         impl $crate::prelude::HardwareRegister<$crate::prelude::R1> for $type {}
 
-        impl $crate::prelude::SPIRegister<$crate::prelude::RegisterAddress8, $crate::prelude::R1>
+        impl ::hardware_registers::Register<$crate::prelude::RegisterAddress8, $crate::prelude::R1>
             for $type
         {
             type Backing = u8;
@@ -115,10 +125,16 @@ macro_rules! readable_spi2_register {
                 $crate::prelude::RegisterAddress8::new(($addr).addr());
         }
 
+        impl $crate::prelude::SPIRegister<$crate::prelude::RegisterAddress8, $crate::prelude::R1>
+            for $type
+        {
+        }
+
         bit_conversions!($type);
     };
 }
 
+/// Implements the readable traits and the write traits for a read/write SPI2 register.
 macro_rules! writable_spi2_register {
     ($type:ident, $addr:expr) => {
         readable_spi2_register!($type, $addr);
@@ -127,6 +143,7 @@ macro_rules! writable_spi2_register {
     };
 }
 
+/// Implements the `hardware-registers` bit conversions for a readable advanced feature register.
 macro_rules! readable_advanced_register {
     ($type:ident, $addr:expr) => {
         impl $crate::AdvancedRegister for $type {
@@ -138,6 +155,7 @@ macro_rules! readable_advanced_register {
     };
 }
 
+/// Implements the bit conversions for a read/write advanced feature register.
 macro_rules! writable_advanced_register {
     ($type:ident, $addr:expr) => {
         readable_advanced_register!($type, $addr);
@@ -198,6 +216,7 @@ pub enum Bank {
 
 impl Bank {
     /// Returns the [`FuncCfgAccess`] bank selection bits for this bank, as `(emb_func_reg_access, shub_reg_access)`.
+    #[must_use]
     pub const fn selection(self) -> (bool, bool) {
         match self {
             Self::Main => (false, false),

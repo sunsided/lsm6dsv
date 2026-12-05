@@ -1,19 +1,19 @@
 # LSM6DSV / LSM6DSV16X
 
-[![Rust](https://github.com/sunsided/lsm6dsv/actions/workflows/rust.yml/badge.svg)](https://github.com/sunsided/lsm6dsv/actions/workflows/rust.yml)
+[![CI](https://github.com/sunsided/lsm6dsv/actions/workflows/ci.yml/badge.svg)](https://github.com/sunsided/lsm6dsv/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/sunsided/lsm6dsv/graph/badge.svg)](https://codecov.io/gh/sunsided/lsm6dsv)
 
 `no_std` Rust support for the STMicroelectronics LSM6DSV and LSM6DSV16X 6-axis IMUs.
 
-- [`lsm6dsv`](lsm6dsv): the driver, blocking and async, over I²C and SPI.
-- [`lsm6dsv-registers`](lsm6dsv-registers): a typed register map, addressable over I²C and SPI.
-- [`lsm6dsv-sim`](lsm6dsv-sim): a behavioral model of the device for host tests (not published).
-- [`sim/wokwi-chip`](sim/wokwi-chip): the model as a Wokwi custom chip, and
-  [`examples/esp32c3`](examples/esp32c3): ESP32-C3 firmware with a Wokwi scenario that CI runs.
+- [`lsm6dsv`](https://github.com/sunsided/lsm6dsv/tree/main/lsm6dsv): the driver, blocking and async, over I²C and SPI.
+- [`lsm6dsv-registers`](https://github.com/sunsided/lsm6dsv/tree/main/lsm6dsv-registers): a typed register map, addressable over I²C and SPI.
+- [`lsm6dsv-sim`](https://github.com/sunsided/lsm6dsv/tree/main/lsm6dsv-sim): a behavioral model of the device for host tests (not published).
+- [`sim/wokwi-chip`](https://github.com/sunsided/lsm6dsv/tree/main/sim/wokwi-chip): the model as a Wokwi custom chip, and
+  [`examples/esp32c3`](https://github.com/sunsided/lsm6dsv/tree/main/examples/esp32c3): ESP32-C3 firmware with a Wokwi scenario that CI runs.
 
 Enable the `lsm6dsv16x` feature for registers and fields that exist only on the LSM6DSV16X.
 
-The register map follows datasheets DS13510 (LSM6DSV16X) and DS13476 (LSM6DSV); see [`tools/register-gen`](tools/register-gen) for how it is generated. ST's [`lsm6dsv16x-rs`](https://github.com/STMicroelectronics/lsm6dsv16x-rs)
+The register map follows datasheets DS13510 (LSM6DSV16X) and DS13476 (LSM6DSV); see [`tools/register-gen`](https://github.com/sunsided/lsm6dsv/tree/main/tools/register-gen) for how it is generated. ST's [`lsm6dsv16x-rs`](https://github.com/STMicroelectronics/lsm6dsv16x-rs)
 crate and the [`lsm6dsv-pid`](https://github.com/STMicroelectronics/lsm6dsv-pid) C driver served only as a cross-check;
 no code was copied from either. If you want ST's own API, use `lsm6dsv16x-rs`.
 
@@ -39,7 +39,7 @@ latest release version written without the tag's `v` (`@v0.3.1` fails to load):
 This works on [wokwi.com](https://wokwi.com), in the Wokwi VS Code extension and with
 `wokwi-cli`; nothing needs to be built.
 
-For a browser demo, [`examples/arduino-esp32c3`](examples/arduino-esp32c3/README.md) has an
+For a browser demo, [`examples/arduino-esp32c3`](https://github.com/sunsided/lsm6dsv/blob/main/examples/arduino-esp32c3/README.md) has an
 Arduino sketch and `diagram.json` to paste into a new wokwi.com project.
 
 ### Run the example locally
@@ -54,9 +54,9 @@ cargo build --release
 wokwi-cli . --scenario scenarios/motion.yaml --timeout 30000
 ```
 
-[`sim/wokwi-chip`](sim/wokwi-chip/README.md) describes building the chip and its pins;
-[`examples/esp32c3`](examples/esp32c3/README.md) the wiring and the scenario.
+[`sim/wokwi-chip`](https://github.com/sunsided/lsm6dsv/blob/main/sim/wokwi-chip/README.md) describes building the chip and its pins;
+[`examples/esp32c3`](https://github.com/sunsided/lsm6dsv/blob/main/examples/esp32c3/README.md) the wiring and the scenario.
 
 ## License
 
-Licensed under any of the [EUPL-1.2](LICENSE-EUPL), [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE) licenses, at your option.
+Licensed under any of the [EUPL-1.2](https://github.com/sunsided/lsm6dsv/blob/main/LICENSE-EUPL), [MIT](https://github.com/sunsided/lsm6dsv/blob/main/LICENSE-MIT) or [Apache-2.0](https://github.com/sunsided/lsm6dsv/blob/main/LICENSE-APACHE) licenses, at your option.

@@ -18,7 +18,7 @@ STMicroelectronics LSM6DSV and LSM6DSV16X 6-axis IMUs, over I²C or SPI.
 - Qvar and machine learning core support with the `lsm6dsv16x` feature
 
 Everything else is reachable through the typed registers of
-[`lsm6dsv-registers`](../lsm6dsv-registers) with `read_register`, `write_register` and `modify_register`.
+[`lsm6dsv-registers`](https://github.com/sunsided/lsm6dsv/tree/main/lsm6dsv-registers) with `read_register`, `write_register` and `modify_register`.
 
 ```rust,ignore
 use lsm6dsv::{AccelFullScale, AccelMode, DataRate, Lsm6dsv};
@@ -46,4 +46,4 @@ let board: NorthEastDown<f32> = SensorFrame::from(imu.read_acceleration()?.g()).
 
 ## License
 
-Licensed under any of the [EUPL-1.2](../LICENSE-EUPL), [MIT](../LICENSE-MIT) or [Apache-2.0](../LICENSE-APACHE) licenses, at your option.
+Licensed under any of the [EUPL-1.2](https://github.com/sunsided/lsm6dsv/blob/main/LICENSE-EUPL), [MIT](https://github.com/sunsided/lsm6dsv/blob/main/LICENSE-MIT) or [Apache-2.0](https://github.com/sunsided/lsm6dsv/blob/main/LICENSE-APACHE) licenses, at your option.

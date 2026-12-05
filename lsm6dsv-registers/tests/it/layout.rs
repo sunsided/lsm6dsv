@@ -93,7 +93,7 @@ fn fifo_layout() {
         .with_dec_ts_batch(TimestampDecimation::X8);
     assert_eq!(u8::from(ctrl4), 0b1011_0110);
     // FIFO_DATA_OUT_TAG: TAG_SENSOR[7:3], TAG_CNT[2:1].
-    let tag = FifoDataOutTag::from(0x13 << 3 | 0b10 << 1);
+    let tag = FifoDataOutTag::from(0x13 << 3_u32 | 0b10 << 1_u32);
     assert_eq!(tag.tag_sensor(), FifoTag::SflpGameRotationVector);
     assert_eq!(tag.tag_cnt(), 0b10);
 }
