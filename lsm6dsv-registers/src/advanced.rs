@@ -9,7 +9,10 @@
 use bitfield_struct::bitfield;
 
 /// Advanced feature register addresses, encoded as `page << 8 | address`.
-#[allow(non_camel_case_types)]
+#[expect(
+    non_camel_case_types,
+    reason = "the variants carry the register names of the datasheet"
+)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(u16)]
@@ -110,11 +113,22 @@ pub enum AdvancedRegisterAddress {
 
 impl AdvancedRegisterAddress {
     /// Returns the page number.
+    #[must_use]
+    #[expect(
+        clippy::as_conversions,
+        reason = "the enum is `repr(u16)` and fieldless, and the shift leaves the 8 bits of the page"
+    )]
     pub const fn page(&self) -> u8 {
         (*self as u16 >> 8) as u8
     }
 
     /// Returns the address within the page.
+    #[must_use]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "the enum is `repr(u16)` and fieldless, and the cast keeps the low byte, the address"
+    )]
     pub const fn addr(&self) -> u8 {
         *self as u16 as u8
     }
@@ -204,7 +218,7 @@ pub struct SflpGameGbiaszH {
 
 writable_advanced_register!(SflpGameGbiaszH, AdvancedRegisterAddress::SFLP_GAME_GBIASZ_H);
 
-/// [`FSM_EXT_SENSITIVITY_L`](AdvancedRegisterAddress::FSM_EXT_SENSITIVITY_L) (page 0, BAh), R/W
+/// [`FSM_EXT_SENSITIVITY_L`](AdvancedRegisterAddress::FSM_EXT_SENSITIVITY_L) (page 0, `BAh`), R/W
 ///
 /// External sensor sensitivity value register for the finite state machine (R/W).
 #[bitfield(u8)]
@@ -221,7 +235,7 @@ writable_advanced_register!(
     AdvancedRegisterAddress::FSM_EXT_SENSITIVITY_L
 );
 
-/// [`FSM_EXT_SENSITIVITY_H`](AdvancedRegisterAddress::FSM_EXT_SENSITIVITY_H) (page 0, BBh), R/W
+/// [`FSM_EXT_SENSITIVITY_H`](AdvancedRegisterAddress::FSM_EXT_SENSITIVITY_H) (page 0, `BBh`), R/W
 ///
 /// External sensor sensitivity value register for the finite state machine (R/W).
 #[bitfield(u8)]
@@ -390,7 +404,7 @@ writable_advanced_register!(
     AdvancedRegisterAddress::FSM_EXT_MATRIX_XY_H
 );
 
-/// [`FSM_EXT_MATRIX_XZ_L`](AdvancedRegisterAddress::FSM_EXT_MATRIX_XZ_L) (page 0, CAh), R/W
+/// [`FSM_EXT_MATRIX_XZ_L`](AdvancedRegisterAddress::FSM_EXT_MATRIX_XZ_L) (page 0, `CAh`), R/W
 ///
 /// External sensor transformation matrix register (R/W).
 #[bitfield(u8)]
@@ -407,7 +421,7 @@ writable_advanced_register!(
     AdvancedRegisterAddress::FSM_EXT_MATRIX_XZ_L
 );
 
-/// [`FSM_EXT_MATRIX_XZ_H`](AdvancedRegisterAddress::FSM_EXT_MATRIX_XZ_H) (page 0, CBh), R/W
+/// [`FSM_EXT_MATRIX_XZ_H`](AdvancedRegisterAddress::FSM_EXT_MATRIX_XZ_H) (page 0, `CBh`), R/W
 ///
 /// External sensor transformation matrix register (R/W).
 #[bitfield(u8)]
@@ -424,7 +438,7 @@ writable_advanced_register!(
     AdvancedRegisterAddress::FSM_EXT_MATRIX_XZ_H
 );
 
-/// [`FSM_EXT_MATRIX_YY_L`](AdvancedRegisterAddress::FSM_EXT_MATRIX_YY_L) (page 0, CCh), R/W
+/// [`FSM_EXT_MATRIX_YY_L`](AdvancedRegisterAddress::FSM_EXT_MATRIX_YY_L) (page 0, `CCh`), R/W
 ///
 /// External sensor transformation matrix register (R/W).
 #[bitfield(u8)]
@@ -441,7 +455,7 @@ writable_advanced_register!(
     AdvancedRegisterAddress::FSM_EXT_MATRIX_YY_L
 );
 
-/// [`FSM_EXT_MATRIX_YY_H`](AdvancedRegisterAddress::FSM_EXT_MATRIX_YY_H) (page 0, CDh), R/W
+/// [`FSM_EXT_MATRIX_YY_H`](AdvancedRegisterAddress::FSM_EXT_MATRIX_YY_H) (page 0, `CDh`), R/W
 ///
 /// External sensor transformation matrix register (R/W).
 #[bitfield(u8)]
@@ -458,7 +472,7 @@ writable_advanced_register!(
     AdvancedRegisterAddress::FSM_EXT_MATRIX_YY_H
 );
 
-/// [`FSM_EXT_MATRIX_YZ_L`](AdvancedRegisterAddress::FSM_EXT_MATRIX_YZ_L) (page 0, CEh), R/W
+/// [`FSM_EXT_MATRIX_YZ_L`](AdvancedRegisterAddress::FSM_EXT_MATRIX_YZ_L) (page 0, `CEh`), R/W
 ///
 /// External sensor transformation matrix register (R/W).
 #[bitfield(u8)]
@@ -475,7 +489,7 @@ writable_advanced_register!(
     AdvancedRegisterAddress::FSM_EXT_MATRIX_YZ_L
 );
 
-/// [`FSM_EXT_MATRIX_YZ_H`](AdvancedRegisterAddress::FSM_EXT_MATRIX_YZ_H) (page 0, CFh), R/W
+/// [`FSM_EXT_MATRIX_YZ_H`](AdvancedRegisterAddress::FSM_EXT_MATRIX_YZ_H) (page 0, `CFh`), R/W
 ///
 /// External sensor transformation matrix register (R/W).
 #[bitfield(u8)]

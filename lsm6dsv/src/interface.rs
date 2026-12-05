@@ -14,9 +14,17 @@ pub trait Interface {
     type Error;
 
     /// Reads consecutive registers, starting at `start`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the bus transfer fails.
     fn read(&mut self, start: u8, buffer: &mut [u8]) -> Result<(), Self::Error>;
 
     /// Writes consecutive registers, starting at `start`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the bus transfer fails.
     fn write(&mut self, start: u8, data: &[u8]) -> Result<(), Self::Error>;
 }
 
@@ -26,8 +34,10 @@ pub trait Interface {
 /// address consecutive registers while `CTRL3.IF_INC` is set (the default).
 #[cfg(feature = "async")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
-// The trait is meant for single-threaded executors; no `Send` bound on the futures.
-#[allow(async_fn_in_trait)]
+#[expect(
+    async_fn_in_trait,
+    reason = "the trait is meant for single-threaded executors, so the futures carry no `Send` bound"
+)]
 pub trait AsyncInterface {
     /// The bus error type.
     type Error;
@@ -42,7 +52,9 @@ pub trait AsyncInterface {
 /// The LSM6DSV on an I²C bus.
 #[derive(Debug)]
 pub struct I2cInterface<I2C> {
+    /// The I²C bus.
     i2c: I2C,
+    /// The 7-bit device address.
     address: u8,
 }
 
@@ -113,6 +125,7 @@ where
 /// [`IfCfg::i2c_i3c_disable`](crate::registers::IfCfg).
 #[derive(Debug)]
 pub struct SpiInterface<SPI> {
+    /// The SPI device: bus plus chip select.
     spi: SPI,
 }
 

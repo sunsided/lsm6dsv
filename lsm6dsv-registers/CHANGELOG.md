@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- Hardened the code to the shared lint profile (pedantic clippy plus the safety-critical
+  restriction lints). `# Errors` sections and `#[must_use]` attributes are added to the public
+  functions. The behavior does not change.
+- [**breaking**] Updated to `hardware-registers` 0.5. `REGISTER_ADDRESS` and `Backing` now come
+  from `hardware_registers::Register` instead of `I2CRegister` / `SPIRegister`, so
+  `I2CRegister::REGISTER_ADDRESS` and `SPIRegister::REGISTER_ADDRESS` paths no longer resolve.
+
 ## [0.3.2] - 2026-11-15
 
 [0.3.2]: https://github.com/sunsided/lsm6dsv/releases/tag/v0.3.2

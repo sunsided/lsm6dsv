@@ -7,7 +7,10 @@ use crate::types::SflpDataRate;
 use bitfield_struct::bitfield;
 
 /// Register addresses of this bank.
-#[allow(non_camel_case_types)]
+#[expect(
+    non_camel_case_types,
+    reason = "the variants carry the register names of the datasheet"
+)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(u8)]
@@ -109,6 +112,11 @@ pub enum EmbeddedRegisterAddress {
 
 impl EmbeddedRegisterAddress {
     /// Returns the address of a register.
+    #[must_use]
+    #[expect(
+        clippy::as_conversions,
+        reason = "the enum is `repr(u8)` and fieldless, so the cast is lossless"
+    )]
     pub const fn addr(&self) -> u8 {
         *self as u8
     }
@@ -1186,7 +1194,7 @@ pub struct SflpOdr {
     __not_used0: u8,
     /// `SFLP_GAME_ODR` (bits 5:3).
     ///
-    /// See [`SflpDataRate`](crate::SflpDataRate).
+    /// See [`SflpDataRate`].
     #[bits(3)]
     pub sflp_game_odr: SflpDataRate,
     #[bits(2)]

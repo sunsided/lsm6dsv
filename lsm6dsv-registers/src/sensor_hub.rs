@@ -6,7 +6,10 @@ use crate::Bank;
 use bitfield_struct::bitfield;
 
 /// Register addresses of this bank.
-#[allow(non_camel_case_types)]
+#[expect(
+    non_camel_case_types,
+    reason = "the variants carry the register names of the datasheet"
+)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(u8)]
@@ -81,6 +84,11 @@ pub enum SensorHubRegisterAddress {
 
 impl SensorHubRegisterAddress {
     /// Returns the address of a register.
+    #[must_use]
+    #[expect(
+        clippy::as_conversions,
+        reason = "the enum is `repr(u8)` and fieldless, so the cast is lossless"
+    )]
     pub const fn addr(&self) -> u8 {
         *self as u8
     }

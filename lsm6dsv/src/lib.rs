@@ -62,6 +62,11 @@
 // Enables the `doc_cfg` feature when the `docsrs` configuration attribute is defined.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+/// Doctests for the code examples in README.md (not part of the API).
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_doctests {}
+
 #[cfg(feature = "async")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
 pub mod asynch;
@@ -72,6 +77,8 @@ mod filter;
 mod interface;
 pub mod ois;
 mod self_test;
+#[cfg(kani)]
+mod verification;
 
 pub use data::{
     Acceleration, AngularRate, QVAR_LSB_PER_MILLIVOLT, Quaternion, Qvar, SFLP_GRAVITY_MG_PER_LSB,

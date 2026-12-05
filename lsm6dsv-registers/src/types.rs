@@ -77,6 +77,7 @@ field_enum!(
 
 impl DataRate {
     /// Returns the nominal rate in Hz, or `None` for [`DataRate::Off`] and reserved codes.
+    #[must_use]
     pub const fn hz(self) -> Option<f32> {
         Some(match self {
             Self::Hz1_875 => 1.875,
@@ -148,6 +149,7 @@ field_enum!(
 
 impl AccelFullScale {
     /// Returns the sensitivity in milli-g per LSB.
+    #[must_use]
     pub const fn mg_per_lsb(self) -> f32 {
         match self {
             Self::G2 | Self::Reserved(_) => 0.061,
@@ -178,6 +180,7 @@ field_enum!(
 
 impl GyroFullScale {
     /// Returns the sensitivity in milli-degrees per second per LSB.
+    #[must_use]
     pub const fn mdps_per_lsb(self) -> f32 {
         match self {
             Self::Dps125 | Self::Reserved(_) => 4.375,

@@ -7,4 +7,4 @@ Wraps the `lsm6dsv-sim` behavioral model as a [Wokwi](https://wokwi.com) custom 
   them with the configured full scales and produces a new sample every 10 ms.
 
 Build with `./build.sh`; it places `lsm6dsv.chip.wasm` next to `lsm6dsv.chip.json`.
-See [`examples/esp32c3`](../../examples/esp32c3) for a firmware and scenario that use it.
+See [`examples/esp32c3`](https://github.com/sunsided/lsm6dsv/tree/main/examples/esp32c3) for a firmware and scenario that use it.

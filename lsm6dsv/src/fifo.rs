@@ -8,6 +8,10 @@ use lsm6dsv_registers::{AccelFullScale, FifoDataOutTag, FifoStatus2, FifoTag, Gy
 /// The FIFO fill level and flags, from `FIFO_STATUS1` and `FIFO_STATUS2`.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the struct mirrors the independent flags of FIFO_STATUS2"
+)]
 pub struct FifoStatus {
     /// The number of unread words (tag plus six data bytes).
     pub level: u16,
@@ -25,10 +29,11 @@ pub struct FifoStatus {
 
 impl FifoStatus {
     /// Decodes `FIFO_STATUS1` and `FIFO_STATUS2`.
+    #[must_use]
     pub fn from_bytes(bytes: [u8; 2]) -> Self {
         let status2 = FifoStatus2::from(bytes[1]);
         Self {
-            level: u16::from(bytes[0]) | u16::from(status2.diff_fifo()) << 8,
+            level: u16::from(bytes[0]) | u16::from(status2.diff_fifo()) << 8_u32,
             watermark: status2.fifo_wtm_ia(),
             overrun: status2.fifo_ovr_ia(),
             full: status2.fifo_full_ia(),
@@ -52,6 +57,7 @@ pub struct FifoWord {
 
 impl FifoWord {
     /// Decodes the seven bytes starting at `FIFO_DATA_OUT_TAG`.
+    #[must_use]
     pub fn from_bytes(bytes: &[u8; 7]) -> Self {
         let tag = FifoDataOutTag::from(bytes[0]);
         let mut data = [0; 6];
@@ -68,6 +74,7 @@ impl FifoWord {
     /// The full scales must be the ones the samples were taken at. A [`FifoTag::CfgChange`]
     /// word marks a configuration change. Compressed words need the previous sample; decode
     /// them with a [`FifoDecoder`].
+    #[must_use]
     pub fn decode(&self, accel: AccelFullScale, gyro: GyroFullScale) -> FifoSample {
         let d = &self.data;
         match self.tag {
@@ -93,10 +100,10 @@ impl FifoWord {
             }
 
             FifoTag::SflpGravityVector => {
-                FifoSample::Gravity(i16x3(d).map(|v| f32::from(v) * SFLP_GRAVITY_MG_PER_LSB))
+                FifoSample::Gravity(i16x3(*d).map(|v| f32::from(v) * SFLP_GRAVITY_MG_PER_LSB))
             }
 
-            FifoTag::SflpGyroBias => FifoSample::GyroBias(i16x3(d)),
+            FifoTag::SflpGyroBias => FifoSample::GyroBias(i16x3(*d)),
             FifoTag::SensorHubSlave0 => FifoSample::SensorHub { slave: 0, data: *d },
             FifoTag::SensorHubSlave1 => FifoSample::SensorHub { slave: 1, data: *d },
             FifoTag::SensorHubSlave2 => FifoSample::SensorHub { slave: 2, data: *d },
@@ -156,14 +163,19 @@ pub enum FifoSample {
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct FifoDecoder {
+    /// The full scale of the accelerometer samples.
     accel_scale: AccelFullScale,
+    /// The full scale of the gyroscope samples.
     gyro_scale: GyroFullScale,
+    /// The last accelerometer sample, which a compressed word continues from.
     last_accel: [i16; 3],
+    /// The last gyroscope sample, which a compressed word continues from.
     last_gyro: [i16; 3],
 }
 
 impl FifoDecoder {
     /// Creates a decoder for samples taken at the specified full scales.
+    #[must_use]
     pub const fn new(accel_scale: AccelFullScale, gyro_scale: GyroFullScale) -> Self {
         Self {
             accel_scale,
@@ -193,21 +205,21 @@ impl FifoDecoder {
 
         match word.tag {
             FifoTag::Accel2xC | FifoTag::Gyro2xC => {
-                let differences = word.data.map(|b| i16::from(b as i8));
+                let differences = word.data.map(|b| i16::from(i8::from_le_bytes([b])));
                 self.restore(accel, &differences, &mut out);
             }
 
             FifoTag::Accel3xC | FifoTag::Gyro3xC => {
-                self.restore(accel, &differences_3x(&word.data), &mut out);
+                self.restore(accel, &differences_3x(word.data), &mut out);
             }
 
             FifoTag::AccelNc | FifoTag::AccelNcT1 | FifoTag::AccelNcT2 => {
-                self.last_accel = i16x3(&word.data);
+                self.last_accel = i16x3(word.data);
                 out.push(word.decode(self.accel_scale, self.gyro_scale));
             }
 
             FifoTag::GyroNc | FifoTag::GyroNcT1 | FifoTag::GyroNcT2 => {
-                self.last_gyro = i16x3(&word.data);
+                self.last_gyro = i16x3(word.data);
                 out.push(word.decode(self.accel_scale, self.gyro_scale));
             }
 
@@ -248,14 +260,19 @@ impl FifoDecoder {
 
 /// Unpacks the nine 5-bit two's complement differences of a 3x compressed word: three
 /// little-endian 16-bit words, each holding X, Y and Z in bits 4:0, 9:5 and 14:10.
-fn differences_3x(data: &[u8; 6]) -> [i16; 9] {
-    let mut out = [0; 9];
+pub(crate) fn differences_3x(data: [u8; 6]) -> [i16; 9] {
+    let [a0, a1, b0, b1, c0, c1] = data;
+    let words = [[a0, a1], [b0, b1], [c0, c1]].map(u16::from_le_bytes);
+    let mut out = [0_i16; 9];
 
-    for sample in 0..3 {
-        let word = u16::from_le_bytes([data[2 * sample], data[2 * sample + 1]]);
-        for axis in 0..3 {
-            let bits = ((word >> (5 * axis)) & 0x1F) as i16;
-            out[3 * sample + axis] = if bits < 16 { bits } else { bits - 32 };
+    for (sample, word) in out.chunks_exact_mut(3).zip(words) {
+        for (shift, slot) in (0_u32..).step_by(5).zip(sample) {
+            let bits = i16::try_from(word.checked_shr(shift).unwrap_or(0) & 0x1F).unwrap_or(0);
+            *slot = if bits < 16 {
+                bits
+            } else {
+                bits.saturating_sub(32)
+            };
         }
     }
 
@@ -265,11 +282,14 @@ fn differences_3x(data: &[u8; 6]) -> [i16; 9] {
 /// Up to three samples decoded from one FIFO word, oldest first.
 #[derive(Debug, Copy, Clone, Default, PartialEq)]
 pub struct DecodedSamples {
+    /// The samples, oldest first.
     samples: [Option<FifoSample>; 3],
+    /// The index of the next sample to return.
     next: usize,
 }
 
 impl DecodedSamples {
+    /// Appends a sample, unless the three slots are in use.
     fn push(&mut self, sample: FifoSample) {
         if let Some(slot) = self.samples.iter_mut().find(|s| s.is_none()) {
             *slot = Some(sample);
@@ -277,12 +297,16 @@ impl DecodedSamples {
     }
 }
 
+#[expect(
+    clippy::copy_iterator,
+    reason = "the type was `Copy` before; a copy snapshots the samples that are left"
+)]
 impl Iterator for DecodedSamples {
     type Item = FifoSample;
 
     fn next(&mut self) -> Option<Self::Item> {
         let sample = self.samples.get_mut(self.next)?.take();
-        self.next += 1;
+        self.next = self.next.saturating_add(1);
         sample
     }
 }
@@ -301,7 +325,8 @@ mod tests {
 
     #[test]
     fn decode_words() {
-        let word = FifoWord::from_bytes(&[0x02 << 3 | 0b01 << 1, 0x10, 0, 0, 0, 0xF0, 0xFF]);
+        let word =
+            FifoWord::from_bytes(&[0x02 << 3_u32 | 0b01 << 1_u32, 0x10, 0, 0, 0, 0xF0, 0xFF]);
         assert_eq!(word.tag, FifoTag::AccelNc);
         assert_eq!(word.count, 1);
         let FifoSample::Acceleration(a) = word.decode(AccelFullScale::G2, GyroFullScale::Dps125)
@@ -310,7 +335,7 @@ mod tests {
         };
         assert_eq!(a.raw, [16, 0, -16]);
 
-        let steps = FifoWord::from_bytes(&[0x12 << 3, 7, 0, 1, 0, 0, 0]);
+        let steps = FifoWord::from_bytes(&[0x12 << 3_u32, 7, 0, 1, 0, 0, 0]);
         assert_eq!(
             steps.decode(AccelFullScale::G2, GyroFullScale::Dps125),
             FifoSample::StepCounter {
@@ -319,7 +344,7 @@ mod tests {
             }
         );
 
-        let compressed = FifoWord::from_bytes(&[0x08 << 3, 0, 0, 0, 0, 0, 0]);
+        let compressed = FifoWord::from_bytes(&[0x08 << 3_u32, 0, 0, 0, 0, 0, 0]);
         // Without a decoder, compressed words stay undecoded.
         assert!(matches!(
             compressed.decode(AccelFullScale::G2, GyroFullScale::Dps125),
@@ -337,7 +362,7 @@ mod tests {
                 FifoSample::AngularRate(g) => g.raw,
                 other => panic!("unexpected {other:?}"),
             };
-            count += 1;
+            count = count.saturating_add(1);
         }
 
         (out, count)
@@ -348,24 +373,25 @@ mod tests {
         let mut decoder = FifoDecoder::new(AccelFullScale::G2, GyroFullScale::Dps125);
 
         // Uncompressed accelerometer sample [100, -100, 1000].
-        let nc = FifoWord::from_bytes(&[0x02 << 3, 100, 0, 0x9C, 0xFF, 0xE8, 0x03]);
+        let nc = FifoWord::from_bytes(&[0x02 << 3_u32, 100, 0, 0x9C, 0xFF, 0xE8, 0x03]);
         assert_eq!(raw_samples(decoder.decode(&nc)).1, 1);
 
         // 2x: +1/-1/+2, then -3/+4/0 (cumulative).
-        let two = FifoWord::from_bytes(&[0x08 << 3, 1, 0xFF, 2, 0xFD, 4, 0]);
+        let two = FifoWord::from_bytes(&[0x08 << 3_u32, 1, 0xFF, 2, 0xFD, 4, 0]);
         let (samples, count) = raw_samples(decoder.decode(&two));
         assert_eq!(count, 2);
         assert_eq!(samples[0], [101, -101, 1002]);
         assert_eq!(samples[1], [98, -97, 1002]);
 
         // 3x: (1, -1, 15), (-16, 0, 2), (0, 0, -1) as 5-bit fields.
+        let field = |v: i16| u16::from_le_bytes((v & 0x1F).to_le_bytes());
         let pack = |x: i16, y: i16, z: i16| {
-            ((x & 0x1F) as u16 | ((y & 0x1F) as u16) << 5 | ((z & 0x1F) as u16) << 10).to_le_bytes()
+            (field(x) | field(y) << 5_u32 | field(z) << 10_u32).to_le_bytes()
         };
-        let [a, b] = pack(1, -1, 15);
-        let [c, d] = pack(-16, 0, 2);
-        let [e, f] = pack(0, 0, -1);
-        let three = FifoWord::from_bytes(&[0x09 << 3, a, b, c, d, e, f]);
+        let [a0, a1] = pack(1, -1, 15);
+        let [b0, b1] = pack(-16, 0, 2);
+        let [c0, c1] = pack(0, 0, -1);
+        let three = FifoWord::from_bytes(&[0x09 << 3_u32, a0, a1, b0, b1, c0, c1]);
         let (samples, count) = raw_samples(decoder.decode(&three));
         assert_eq!(count, 3);
         assert_eq!(samples[0], [99, -98, 1017]);
@@ -373,7 +399,7 @@ mod tests {
         assert_eq!(samples[2], [83, -98, 1018]);
 
         // Gyroscope state is separate.
-        let gyro = FifoWord::from_bytes(&[0x0C << 3, 5, 0, 0, 0, 0, 0]);
+        let gyro = FifoWord::from_bytes(&[0x0C << 3_u32, 5, 0, 0, 0, 0, 0]);
         let (samples, _) = raw_samples(decoder.decode(&gyro));
         assert_eq!(samples[0], [5, 0, 0]);
     }
@@ -381,7 +407,7 @@ mod tests {
     #[test]
     fn decoder_passes_other_words_through() {
         let mut decoder = FifoDecoder::new(AccelFullScale::G2, GyroFullScale::Dps125);
-        let ts = FifoWord::from_bytes(&[0x04 << 3, 9, 0, 0, 0, 0, 0]);
+        let ts = FifoWord::from_bytes(&[0x04 << 3_u32, 9, 0, 0, 0, 0, 0]);
         let mut samples = decoder.decode(&ts);
         assert_eq!(
             samples.next(),

@@ -5,6 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- Hardened the code to the shared lint profile (pedantic clippy plus the safety-critical
+  restriction lints). `# Errors` sections and `#[must_use]` attributes are added to the public
+  functions. The behavior does not change.
+
 ## [0.3.2] - 2026-11-15
 
 [0.3.2]: https://github.com/sunsided/lsm6dsv/releases/tag/v0.3.2

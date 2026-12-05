@@ -18,6 +18,7 @@ use lsm6dsv_registers::{
 /// Driver for the auxiliary SPI2 (OIS) interface.
 #[derive(Debug)]
 pub struct Lsm6dsvOis<SPI> {
+    /// The auxiliary SPI bus.
     iface: SpiInterface<SPI>,
 }
 
@@ -35,33 +36,54 @@ impl<SPI> Lsm6dsvOis<SPI> {
     }
 }
 
+/// Defines the OIS methods once for the blocking and once for the async driver.
 macro_rules! ois_methods {
     ($iface:path, [$($async:tt)?], [$($await:tt)*]) => {
         /// Reads the `SPI2_WHO_AM_I` register.
+        ///
+        /// # Errors
+        ///
+        /// Returns an error if the bus transfer fails.
         pub $($async)? fn who_am_i(&mut self) -> Result<u8, <SpiInterface<SPI> as $iface>::Error> {
             Ok(self.read_register::<Spi2WhoAmI>() $($await)* ?.into())
         }
 
         /// Reads the OIS data-ready flags.
+        ///
+        /// # Errors
+        ///
+        /// Returns an error if the bus transfer fails.
         pub $($async)? fn status(&mut self) -> Result<Spi2StatusRegOis, <SpiInterface<SPI> as $iface>::Error> {
             self.read_register() $($await)*
         }
 
         /// Reads the OIS gyroscope outputs at the specified full scale (`SPI2_CTRL2_OIS`).
+        ///
+        /// # Errors
+        ///
+        /// Returns an error if the bus transfer fails.
         pub $($async)? fn read_angular_rate(&mut self, scale: GyroFullScale) -> Result<AngularRate, <SpiInterface<SPI> as $iface>::Error> {
             let mut bytes = [0; 6];
             <SpiInterface<SPI> as $iface>::read(&mut self.iface, Spi2RegisterAddress::SPI2_OUTX_L_G_OIS.addr(), &mut bytes) $($await)* ?;
-            Ok(AngularRate { raw: i16x3(&bytes), scale })
+            Ok(AngularRate { raw: i16x3(bytes), scale })
         }
 
         /// Reads the OIS accelerometer outputs at the specified full scale (`SPI2_CTRL3_OIS`).
+        ///
+        /// # Errors
+        ///
+        /// Returns an error if the bus transfer fails.
         pub $($async)? fn read_acceleration(&mut self, scale: AccelFullScale) -> Result<Acceleration, <SpiInterface<SPI> as $iface>::Error> {
             let mut bytes = [0; 6];
             <SpiInterface<SPI> as $iface>::read(&mut self.iface, Spi2RegisterAddress::SPI2_OUTX_L_A_OIS.addr(), &mut bytes) $($await)* ?;
-            Ok(Acceleration { raw: i16x3(&bytes), scale })
+            Ok(Acceleration { raw: i16x3(bytes), scale })
         }
 
         /// Reads an SPI2 register.
+        ///
+        /// # Errors
+        ///
+        /// Returns an error if the bus transfer fails.
         pub $($async)? fn read_register<R: Spi2Register>(&mut self) -> Result<R, <SpiInterface<SPI> as $iface>::Error> {
             let mut buffer = [0];
             <SpiInterface<SPI> as $iface>::read(&mut self.iface, R::ADDRESS, &mut buffer) $($await)* ?;
@@ -69,6 +91,10 @@ macro_rules! ois_methods {
         }
 
         /// Writes an SPI2 register.
+        ///
+        /// # Errors
+        ///
+        /// Returns an error if the bus transfer fails.
         pub $($async)? fn write_register<R: WritableSpi2Register>(&mut self, register: R) -> Result<(), <SpiInterface<SPI> as $iface>::Error> {
             <SpiInterface<SPI> as $iface>::write(&mut self.iface, R::ADDRESS, &[register.into()]) $($await)*
         }
@@ -86,11 +112,16 @@ where
 #[cfg(feature = "async")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
 pub mod asynch {
-    use super::*;
+    use super::{
+        AccelFullScale, Acceleration, AngularRate, GyroFullScale, Spi2Register,
+        Spi2RegisterAddress, Spi2StatusRegOis, Spi2WhoAmI, SpiInterface, WritableSpi2Register,
+        i16x3,
+    };
 
     /// Async driver for the auxiliary SPI2 (OIS) interface.
     #[derive(Debug)]
     pub struct Lsm6dsvOis<SPI> {
+        /// The auxiliary SPI bus.
         iface: SpiInterface<SPI>,
     }
 

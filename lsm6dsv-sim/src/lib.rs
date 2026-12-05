@@ -68,30 +68,99 @@ enum SpiState {
 /// The selected register bank.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum Bank {
+    /// The main (user interface) bank.
     Main,
+    /// The embedded functions bank.
     Embedded,
+    /// The sensor hub bank.
     SensorHub,
+}
+
+/// A register file of `N` bytes, addressed by an 8-bit address.
+///
+/// A read outside the file returns 0, and a write outside the file is ignored. The model
+/// therefore never panics on an address that a test or a driver chooses.
+#[derive(Debug, Copy, Clone)]
+struct Bytes<const N: usize>([u8; N]);
+
+impl<const N: usize> Bytes<N> {
+    /// Creates a register file with every byte 0.
+    const fn new() -> Self {
+        Self([0; N])
+    }
+
+    /// Returns the byte at `addr`.
+    fn get(&self, addr: u8) -> u8 {
+        self.0.get(usize::from(addr)).copied().unwrap_or(0)
+    }
+
+    /// Sets the byte at `addr`.
+    fn set(&mut self, addr: u8, value: u8) {
+        if let Some(byte) = self.0.get_mut(usize::from(addr)) {
+            *byte = value;
+        }
+    }
+
+    /// Sets the bits of `mask` in the byte at `addr`.
+    fn set_bits(&mut self, addr: u8, mask: u8) {
+        self.set(addr, self.get(addr) | mask);
+    }
+
+    /// Clears the bits of `mask` in the byte at `addr`.
+    fn clear_bits(&mut self, addr: u8, mask: u8) {
+        self.set(addr, self.get(addr) & !mask);
+    }
+
+    /// Writes consecutive bytes from `start` on. Bytes beyond the last address are dropped.
+    fn write_bytes(&mut self, start: u8, data: &[u8]) {
+        for (addr, &byte) in (start..=u8::MAX).zip(data) {
+            self.set(addr, byte);
+        }
+    }
+
+    /// Reads `L` consecutive bytes from `start` on. Bytes beyond the last address read 0.
+    fn read_bytes<const L: usize>(&self, start: u8) -> [u8; L] {
+        let mut bytes = [0_u8; L];
+        for (addr, byte) in (start..=u8::MAX).zip(bytes.iter_mut()) {
+            *byte = self.get(addr);
+        }
+
+        bytes
+    }
 }
 
 /// A register-level model of the LSM6DSV.
 #[derive(Debug, Clone)]
 pub struct Lsm6dsvModel {
+    /// The 7-bit I²C address.
     address: u8,
-    main: [u8; 128],
-    embedded: [u8; 128],
-    sensor_hub: [u8; 128],
-    pages: [[u8; 256]; 3],
+    /// The main bank.
+    main: Bytes<128>,
+    /// The embedded functions bank.
+    embedded: Bytes<128>,
+    /// The sensor hub bank.
+    sensor_hub: Bytes<128>,
+    /// The advanced feature pages, reached through `PAGE_VALUE`.
+    pages: [Bytes<256>; 3],
+    /// The FIFO words, as a ring buffer.
     fifo: [[u8; 7]; FIFO_CAPACITY],
+    /// The index of the oldest FIFO word.
     fifo_head: usize,
+    /// The number of FIFO words.
     fifo_len: usize,
+    /// The register address of the next data byte.
     pointer: u8,
     /// The next I²C write byte is the register address.
     expect_address: bool,
+    /// The phase of the current SPI transfer.
     spi: SpiState,
     /// Microseconds not yet counted by the timestamp.
     timestamp_remainder_ns: u64,
+    /// The step counter.
     steps: u16,
+    /// The raw accelerometer output, before the self-test change.
     accel: [i16; 3],
+    /// The raw gyroscope output, before the self-test change.
     gyro: [i16; 3],
 }
 
@@ -103,13 +172,14 @@ impl Default for Lsm6dsvModel {
 
 impl Lsm6dsvModel {
     /// Creates a model in its power-on state at [`DEFAULT_DEVICE_ADDRESS`].
+    #[must_use]
     pub fn new() -> Self {
         let mut model = Self {
             address: DEFAULT_DEVICE_ADDRESS,
-            main: [0; 128],
-            embedded: [0; 128],
-            sensor_hub: [0; 128],
-            pages: [[0; 256]; 3],
+            main: Bytes::new(),
+            embedded: Bytes::new(),
+            sensor_hub: Bytes::new(),
+            pages: [Bytes::new(); 3],
             fifo: [[0; 7]; FIFO_CAPACITY],
             fifo_head: 0,
             fifo_len: 0,
@@ -126,6 +196,7 @@ impl Lsm6dsvModel {
     }
 
     /// Creates a model at the specified 7-bit I²C address.
+    #[must_use]
     pub fn with_address(address: u8) -> Self {
         Self {
             address,
@@ -134,64 +205,64 @@ impl Lsm6dsvModel {
     }
 
     /// The 7-bit I²C address.
+    #[must_use]
     pub fn address(&self) -> u8 {
         self.address
     }
 
+    /// Resets every register as a power cycle does, then applies the software reset values.
     fn power_on_reset(&mut self) {
-        self.main = [0; 128];
-        self.embedded = [0; 128];
-        self.sensor_hub = [0; 128];
-        self.pages = [[0; 256]; 3];
+        self.main = Bytes::new();
+        self.embedded = Bytes::new();
+        self.sensor_hub = Bytes::new();
+        self.pages = [Bytes::new(); 3];
         self.fifo_len = 0;
         self.fifo_head = 0;
         self.steps = 0;
-        self.main[Reg::PIN_CTRL as usize] = 0x23;
-        self.embedded[Emb::PAGE_SEL as usize] = 0x01;
-        self.embedded[Emb::SFLP_ODR as usize] = 0x5B;
-        self.embedded[Emb::FSM_ODR as usize] = 0x4B;
+        self.main.set(Reg::PIN_CTRL.addr(), 0x23);
+        self.embedded.set(Emb::PAGE_SEL.addr(), 0x01);
+        self.embedded.set(Emb::SFLP_ODR.addr(), 0x5B);
+        self.embedded.set(Emb::FSM_ODR.addr(), 0x4B);
         self.software_reset();
     }
 
     /// Resets the control registers, as `CTRL3.SW_RESET` does.
     fn software_reset(&mut self) {
-        for addr in 0x02..=0x19 {
-            if addr != Reg::PIN_CTRL as usize && addr != Reg::IF_CFG as usize {
-                self.main[addr] = 0;
+        for addr in 0x02_u8..=0x19 {
+            if addr != Reg::PIN_CTRL.addr() && addr != Reg::IF_CFG.addr() {
+                self.main.set(addr, 0);
             }
         }
 
-        for addr in 0x50..=0x75 {
-            self.main[addr] = 0;
+        for addr in 0x50_u8..=0x75 {
+            self.main.set(addr, 0);
         }
 
-        self.main[Reg::WHO_AM_I as usize] = LSM6DSV_WHO_AM_I;
-        self.main[Reg::CTRL3 as usize] = 0x44;
-        self.main[Reg::DEN as usize] = 0x0E;
-        self.main[Reg::INACTIVITY_DUR as usize] = 0x04;
+        self.main.set(Reg::WHO_AM_I.addr(), LSM6DSV_WHO_AM_I);
+        self.main.set(Reg::CTRL3.addr(), 0x44);
+        self.main.set(Reg::DEN.addr(), 0x0E);
+        self.main.set(Reg::INACTIVITY_DUR.addr(), 0x04);
         self.fifo_len = 0;
         self.update_fifo_status();
     }
-
-    // --- test-facing API ---------------------------------------------------------------------
 
     /// Sets the raw accelerometer output and the `XLDA` flag.
     pub fn set_accel(&mut self, raw: [i16; 3]) {
         self.accel = raw;
         self.refresh_outputs();
-        self.main[Reg::STATUS_REG as usize] |= 0b001;
+        self.main.set_bits(Reg::STATUS_REG.addr(), 0b001);
     }
 
     /// Sets the raw gyroscope output and the `GDA` flag.
     pub fn set_gyro(&mut self, raw: [i16; 3]) {
         self.gyro = raw;
         self.refresh_outputs();
-        self.main[Reg::STATUS_REG as usize] |= 0b010;
+        self.main.set_bits(Reg::STATUS_REG.addr(), 0b010);
     }
 
     /// Writes the accelerometer and gyroscope outputs, including the self-test change.
     fn refresh_outputs(&mut self) {
-        let ctrl10 = self.main[Reg::CTRL10 as usize];
+        let ctrl10 = self.main.get(Reg::CTRL10.addr());
         let shift = |raw: [i16; 3], mode: u8| {
             let change = match mode {
                 0b01 => MODEL_SELF_TEST_LSB,
@@ -201,35 +272,41 @@ impl Lsm6dsvModel {
             raw.map(|v| v.saturating_add(change))
         };
         let accel = shift(self.accel, ctrl10 & 0b11);
-        let gyro = shift(self.gyro, (ctrl10 >> 2) & 0b11);
-        self.set_words(Reg::OUTX_L_A as usize, &accel);
-        self.set_words(Reg::OUTX_L_G as usize, &gyro);
+        let gyro = shift(self.gyro, (ctrl10 >> 2_u32) & 0b11);
+        self.set_words(Reg::OUTX_L_A.addr(), &accel);
+        self.set_words(Reg::OUTX_L_G.addr(), &gyro);
     }
 
     /// Sets the raw temperature output and the `TDA` flag.
     pub fn set_temperature(&mut self, raw: i16) {
-        self.set_words(Reg::OUT_TEMP_L as usize, &[raw]);
-        self.main[Reg::STATUS_REG as usize] |= 0b100;
+        self.set_words(Reg::OUT_TEMP_L.addr(), &[raw]);
+        self.main.set_bits(Reg::STATUS_REG.addr(), 0b100);
     }
 
     /// Sets the raw Qvar output (LSM6DSV16X) and the `AH_QVARDA` flag.
     pub fn set_qvar(&mut self, raw: i16) {
         self.set_words(0x3A, &[raw]);
-        self.main[Reg::STATUS_REG as usize] |= 0b1000;
+        self.main.set_bits(Reg::STATUS_REG.addr(), 0b1000);
     }
 
     /// Sets the step counter.
     pub fn set_steps(&mut self, steps: u16) {
         self.steps = steps;
         let [l, h] = steps.to_le_bytes();
-        self.embedded[Emb::STEP_COUNTER_L as usize] = l;
-        self.embedded[Emb::STEP_COUNTER_H as usize] = h;
+        self.embedded.set(Emb::STEP_COUNTER_L.addr(), l);
+        self.embedded.set(Emb::STEP_COUNTER_H.addr(), h);
     }
 
     /// Sets the raw contents of a sensor hub output register (`SENSOR_HUB_1` is index 0).
+    ///
+    /// Bytes beyond the last register of the bank are dropped.
     pub fn set_sensor_hub_data(&mut self, index: usize, data: &[u8]) {
-        let start = 0x02 + index;
-        self.sensor_hub[start..start + data.len()].copy_from_slice(data);
+        let first = u8::try_from(index)
+            .ok()
+            .and_then(|index| index.checked_add(0x02));
+        if let Some(start) = first {
+            self.sensor_hub.write_bytes(start, data);
+        }
     }
 
     /// Appends a word to the FIFO. Returns `false` if the FIFO is full.
@@ -238,67 +315,77 @@ impl Lsm6dsvModel {
             return false;
         }
 
-        let index = (self.fifo_head + self.fifo_len) % FIFO_CAPACITY;
-        self.fifo[index][0] = (tag & 0x1F) << 3 | (count & 0b11) << 1;
-        self.fifo[index][1..].copy_from_slice(&data);
-        self.fifo_len += 1;
+        let index = self.fifo_head.saturating_add(self.fifo_len) % FIFO_CAPACITY;
+        if let Some([header, payload @ ..]) = self.fifo.get_mut(index) {
+            *header = (tag & 0x1F) << 3_u32 | (count & 0b11) << 1_u32;
+            *payload = data;
+        }
+
+        self.fifo_len = self.fifo_len.saturating_add(1);
         self.update_fifo_status();
         true
     }
 
     /// The number of words in the FIFO.
+    #[must_use]
     pub fn fifo_len(&self) -> usize {
         self.fifo_len
     }
 
     /// Reads a main bank register directly, without bus traffic.
+    #[must_use]
     pub fn main_register(&self, addr: u8) -> u8 {
-        self.main[addr as usize & 0x7F]
+        self.main.get(addr & 0x7F)
     }
 
     /// Reads an embedded functions bank register directly, without bus traffic.
+    #[must_use]
     pub fn embedded_register(&self, addr: u8) -> u8 {
-        self.embedded[addr as usize & 0x7F]
+        self.embedded.get(addr & 0x7F)
     }
 
     /// Reads a sensor hub bank register directly, without bus traffic.
+    #[must_use]
     pub fn sensor_hub_register(&self, addr: u8) -> u8 {
-        self.sensor_hub[addr as usize & 0x7F]
+        self.sensor_hub.get(addr & 0x7F)
     }
 
     /// Reads an advanced features page register directly, without bus traffic.
+    #[must_use]
     pub fn page_register(&self, page: u8, addr: u8) -> u8 {
-        self.pages[page as usize % 3][addr as usize]
+        self.pages
+            .get(usize::from(page) % 3)
+            .map_or(0, |page| page.get(addr))
     }
 
     /// Advances the model's time.
     pub fn tick_ns(&mut self, ns: u64) {
+        let status = Reg::STATUS_REG.addr();
         // A new sample arrives while the ODR (bits 3:0 of CTRL1/CTRL2) is not power-down.
-        if self.main[Reg::CTRL1 as usize] & 0x0F != 0 {
-            self.main[Reg::STATUS_REG as usize] |= 0b001;
+        if self.main.get(Reg::CTRL1.addr()) & 0x0F != 0 {
+            self.main.set_bits(status, 0b001);
         }
 
-        if self.main[Reg::CTRL2 as usize] & 0x0F != 0 {
-            self.main[Reg::STATUS_REG as usize] |= 0b010;
+        if self.main.get(Reg::CTRL2.addr()) & 0x0F != 0 {
+            self.main.set_bits(status, 0b010);
         }
 
         // FUNCTIONS_ENABLE.TIMESTAMP_EN is bit 6.
-        if self.main[Reg::FUNCTIONS_ENABLE as usize] & 0x40 == 0 {
+        if self.main.get(Reg::FUNCTIONS_ENABLE.addr()) & 0x40 == 0 {
             return;
         }
 
         // 1 LSB = 21.75 µs.
-        let total = self.timestamp_remainder_ns + ns;
+        let total = self.timestamp_remainder_ns.saturating_add(ns);
         let lsb = total / 21_750;
         self.timestamp_remainder_ns = total % 21_750;
-        let start = Reg::TIMESTAMP0 as usize;
-        let mut bytes = [0; 4];
-        bytes.copy_from_slice(&self.main[start..start + 4]);
-        let value = u32::from_le_bytes(bytes).wrapping_add(lsb as u32);
-        self.main[start..start + 4].copy_from_slice(&value.to_le_bytes());
+        let start = Reg::TIMESTAMP0.addr();
+        // The counter has 32 bits and wraps, so only the low 32 bits of the advance count.
+        let [b0, b1, b2, b3, ..] = lsb.to_le_bytes();
+        let advance = u32::from_le_bytes([b0, b1, b2, b3]);
+        let value = u32::from_le_bytes(self.main.read_bytes(start)).wrapping_add(advance);
+        self.main.write_bytes(start, &value.to_le_bytes());
     }
-
-    // --- bus-facing API ----------------------------------------------------------------------
 
     /// Starts an I²C transfer. Returns whether the device acknowledges.
     pub fn i2c_start(&mut self, read: bool) -> bool {
@@ -352,16 +439,17 @@ impl Lsm6dsvModel {
         }
     }
 
-    // --- register file -----------------------------------------------------------------------
-
-    fn set_words(&mut self, start: usize, values: &[i16]) {
-        for (i, v) in values.iter().enumerate() {
-            self.main[start + 2 * i..start + 2 * i + 2].copy_from_slice(&v.to_le_bytes());
+    /// Writes 16-bit values, little-endian, to the main bank from `start` on.
+    fn set_words(&mut self, start: u8, values: &[i16]) {
+        let bytes = values.iter().flat_map(|value| value.to_le_bytes());
+        for (addr, byte) in (start..=u8::MAX).zip(bytes) {
+            self.main.set(addr, byte);
         }
     }
 
+    /// Returns the bank that `FUNC_CFG_ACCESS` selects.
     fn bank(&self) -> Bank {
-        let access = self.main[Reg::FUNC_CFG_ACCESS as usize];
+        let access = self.main.get(Reg::FUNC_CFG_ACCESS.addr());
         if access & 0x80 != 0 {
             Bank::Embedded
         } else if access & 0x40 != 0 {
@@ -371,60 +459,65 @@ impl Lsm6dsvModel {
         }
     }
 
+    /// Moves the register pointer on, if `CTRL3.IF_INC` is set.
     fn advance(&mut self) {
-        if self.main[Reg::CTRL3 as usize] & 0b100 != 0 {
-            self.pointer = (self.pointer + 1) & 0x7F;
+        if self.main.get(Reg::CTRL3.addr()) & 0b100 != 0 {
+            self.pointer = self.pointer.wrapping_add(1) & 0x7F;
         }
     }
 
+    /// Reads the byte at the register pointer, and advances the pointer.
     fn read(&mut self) -> u8 {
         let addr = self.pointer;
-        let value = if addr == Reg::FUNC_CFG_ACCESS as u8 {
-            self.main[addr as usize]
+        let value = if addr == Reg::FUNC_CFG_ACCESS.addr() {
+            self.main.get(addr)
         } else {
             match self.bank() {
                 Bank::Main => self.read_main(addr),
                 Bank::Embedded => self.read_embedded(addr),
-                Bank::SensorHub => self.sensor_hub[addr as usize],
+                Bank::SensorHub => self.sensor_hub.get(addr),
             }
         };
         self.advance();
         value
     }
 
+    /// Reads a main bank register, with the side effects of the read.
     fn read_main(&mut self, addr: u8) -> u8 {
-        if addr == Reg::FIFO_DATA_OUT_TAG as u8 {
+        if addr == Reg::FIFO_DATA_OUT_TAG.addr() {
             self.pop_fifo();
         }
 
-        let value = self.main[addr as usize];
+        let value = self.main.get(addr);
         // Reading the high byte of an output clears its data-ready flag.
-        let status = &mut self.main[Reg::STATUS_REG as usize];
+        let status = Reg::STATUS_REG.addr();
         match addr {
-            0x21 => *status &= !0b100,
-            0x27 => *status &= !0b010,
-            0x2D => *status &= !0b001,
-            0x3B => *status &= !0b1000,
+            0x21 => self.main.clear_bits(status, 0b100),
+            0x27 => self.main.clear_bits(status, 0b010),
+            0x2D => self.main.clear_bits(status, 0b001),
+            0x3B => self.main.clear_bits(status, 0b1000),
             _ => {}
         }
 
         value
     }
 
+    /// Reads an embedded functions bank register, with the side effects of the read.
     fn read_embedded(&mut self, addr: u8) -> u8 {
-        if addr == Emb::PAGE_VALUE as u8 && self.embedded[Emb::PAGE_RW as usize] & 0x20 != 0 {
+        if addr == Emb::PAGE_VALUE.addr() && self.embedded.get(Emb::PAGE_RW.addr()) & 0x20 != 0 {
             let (page, offset) = self.page_cursor();
-            let value = self.pages[page][offset as usize];
+            let value = self.pages.get(page).map_or(0, |page| page.get(offset));
             self.advance_page_cursor();
             return value;
         }
 
-        self.embedded[addr as usize]
+        self.embedded.get(addr)
     }
 
+    /// Writes the byte at the register pointer, and advances the pointer.
     fn write(&mut self, value: u8) {
         let addr = self.pointer;
-        if addr == Reg::FUNC_CFG_ACCESS as u8 {
+        if addr == Reg::FUNC_CFG_ACCESS.addr() {
             self.write_func_cfg_access(value);
         } else {
             match self.bank() {
@@ -433,7 +526,7 @@ impl Lsm6dsvModel {
                 Bank::SensorHub => {
                     // SENSOR_HUB_1..18 and STATUS_MASTER are read-only.
                     if !(0x02..=0x13).contains(&addr) && addr != 0x22 {
-                        self.sensor_hub[addr as usize] = value;
+                        self.sensor_hub.set(addr, value);
                     }
                 }
             }
@@ -442,6 +535,7 @@ impl Lsm6dsvModel {
         self.advance();
     }
 
+    /// Writes `FUNC_CFG_ACCESS`: selects a bank, or runs the software power-on reset.
     fn write_func_cfg_access(&mut self, value: u8) {
         // SW_POR is bit 2.
         if value & 0b100 != 0 {
@@ -449,95 +543,105 @@ impl Lsm6dsvModel {
             return;
         }
 
-        self.main[Reg::FUNC_CFG_ACCESS as usize] = value;
+        self.main.set(Reg::FUNC_CFG_ACCESS.addr(), value);
     }
 
+    /// Writes a main bank register, with the side effects of the write.
     fn write_main(&mut self, addr: u8, value: u8) {
-        let read_only = addr == Reg::WHO_AM_I as u8
+        let read_only = addr == Reg::WHO_AM_I.addr()
             || (0x1A..=0x4F).contains(&addr)
             || (0x78..=0x7E).contains(&addr);
         if read_only {
             return;
         }
 
-        if addr == Reg::CTRL3 as u8 && value & 0b1 != 0 {
+        if addr == Reg::CTRL3.addr() && value & 0b1 != 0 {
             self.software_reset();
             return;
         }
 
         // BOOT (bit 7) completes instantly.
-        let value = if addr == Reg::CTRL3 as u8 {
+        let value = if addr == Reg::CTRL3.addr() {
             value & 0x7F
         } else {
             value
         };
-        self.main[addr as usize] = value;
-        if addr == Reg::FIFO_CTRL1 as u8 {
+        self.main.set(addr, value);
+        if addr == Reg::FIFO_CTRL1.addr() {
             self.update_fifo_status();
         }
 
-        if addr == Reg::CTRL10 as u8 {
+        if addr == Reg::CTRL10.addr() {
             self.refresh_outputs();
         }
     }
 
+    /// Writes an embedded functions bank register, with the side effects of the write.
     fn write_embedded(&mut self, addr: u8, value: u8) {
-        if addr == Emb::PAGE_VALUE as u8 && self.embedded[Emb::PAGE_RW as usize] & 0x40 != 0 {
+        if addr == Emb::PAGE_VALUE.addr() && self.embedded.get(Emb::PAGE_RW.addr()) & 0x40 != 0 {
             let (page, offset) = self.page_cursor();
-            self.pages[page][offset as usize] = value;
+            if let Some(page) = self.pages.get_mut(page) {
+                page.set(offset, value);
+            }
+
             self.advance_page_cursor();
             return;
         }
 
-        if addr == Emb::EMB_FUNC_SRC as u8 && value & 0x80 != 0 {
+        if addr == Emb::EMB_FUNC_SRC.addr() && value & 0x80 != 0 {
             // PEDO_RST_STEP (bit 7) resets the step counter.
             self.set_steps(0);
-            self.embedded[addr as usize] = value & 0x7F;
+            self.embedded.set(addr, value & 0x7F);
             return;
         }
 
         let read_only = [
-            Emb::EMB_FUNC_EXEC_STATUS as u8,
-            Emb::EMB_FUNC_STATUS as u8,
-            Emb::FSM_STATUS as u8,
-            Emb::STEP_COUNTER_L as u8,
-            Emb::STEP_COUNTER_H as u8,
+            Emb::EMB_FUNC_EXEC_STATUS.addr(),
+            Emb::EMB_FUNC_STATUS.addr(),
+            Emb::FSM_STATUS.addr(),
+            Emb::STEP_COUNTER_L.addr(),
+            Emb::STEP_COUNTER_H.addr(),
         ];
         if !read_only.contains(&addr) {
-            self.embedded[addr as usize] = value;
+            self.embedded.set(addr, value);
         }
     }
 
+    /// Returns the page and the address within the page that `PAGE_VALUE` accesses.
     fn page_cursor(&self) -> (usize, u8) {
-        let page = (self.embedded[Emb::PAGE_SEL as usize] >> 4) as usize % 3;
-        (page, self.embedded[Emb::PAGE_ADDRESS as usize])
+        let page = usize::from(self.embedded.get(Emb::PAGE_SEL.addr()) >> 4_u32) % 3;
+        (page, self.embedded.get(Emb::PAGE_ADDRESS.addr()))
     }
 
+    /// Moves the address within the page on.
     fn advance_page_cursor(&mut self) {
         // The address wraps within the page; the host selects the next page itself.
-        let offset = self.embedded[Emb::PAGE_ADDRESS as usize].wrapping_add(1);
-        self.embedded[Emb::PAGE_ADDRESS as usize] = offset;
+        let address = Emb::PAGE_ADDRESS.addr();
+        self.embedded
+            .set(address, self.embedded.get(address).wrapping_add(1));
     }
 
+    /// Moves the oldest FIFO word into the output registers, or clears them if the FIFO is empty.
     fn pop_fifo(&mut self) {
-        let start = Reg::FIFO_DATA_OUT_TAG as usize;
+        let start = Reg::FIFO_DATA_OUT_TAG.addr();
         if self.fifo_len == 0 {
-            self.main[start..start + 7].fill(0);
+            self.main.write_bytes(start, &[0; 7]);
             return;
         }
 
-        let word = self.fifo[self.fifo_head];
-        self.main[start..start + 7].copy_from_slice(&word);
-        self.fifo_head = (self.fifo_head + 1) % FIFO_CAPACITY;
-        self.fifo_len -= 1;
+        let word = self.fifo.get(self.fifo_head).copied().unwrap_or([0; 7]);
+        self.main.write_bytes(start, &word);
+        self.fifo_head = self.fifo_head.saturating_add(1) % FIFO_CAPACITY;
+        self.fifo_len = self.fifo_len.saturating_sub(1);
         self.update_fifo_status();
     }
 
+    /// Updates `FIFO_STATUS1` and `FIFO_STATUS2` from the FIFO level.
     fn update_fifo_status(&mut self) {
-        let level = self.fifo_len as u16;
-        let watermark = self.main[Reg::FIFO_CTRL1 as usize] as u16;
+        let level = u16::try_from(self.fifo_len).unwrap_or(u16::MAX);
+        let watermark = u16::from(self.main.get(Reg::FIFO_CTRL1.addr()));
         let [low, high] = level.to_le_bytes();
-        self.main[Reg::FIFO_STATUS1 as usize] = low;
+        self.main.set(Reg::FIFO_STATUS1.addr(), low);
         let mut status2 = high & 0b1;
         if watermark != 0 && level >= watermark {
             status2 |= 0x80;
@@ -547,7 +651,7 @@ impl Lsm6dsvModel {
             status2 |= 0x40;
         }
 
-        self.main[Reg::FIFO_STATUS2 as usize] = status2;
+        self.main.set(Reg::FIFO_STATUS2.addr(), status2);
     }
 }
 
@@ -607,7 +711,7 @@ mod tests {
         assert_eq!(status, [1, 0]);
         let mut word = [0; 7];
         bus.write_read(0x6A, &[0x78], &mut word).unwrap();
-        assert_eq!(word, [0x02 << 3 | 1 << 1, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(word, [0x02_u8 << 3_u32 | 1_u8 << 1_u32, 1, 2, 3, 4, 5, 6]);
         assert_eq!(model.borrow().fifo_len(), 0);
     }
 
@@ -645,7 +749,7 @@ mod tests {
         let mut delay = FakeDelay::new(&model);
 
         // 10 LSB of 21.75 µs in steps of 999 ns plus a remainder: no time may get lost.
-        for _ in 0..217 {
+        for _ in 0_u32..217 {
             delay.delay_ns(999);
         }
         delay.delay_ns(21_750 * 10 - 217 * 999);

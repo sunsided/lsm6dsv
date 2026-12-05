@@ -7,7 +7,10 @@
 use bitfield_struct::bitfield;
 
 /// Register addresses of this bank.
-#[allow(non_camel_case_types)]
+#[expect(
+    non_camel_case_types,
+    reason = "the variants carry the register names of the datasheet"
+)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(u8)]
@@ -58,6 +61,11 @@ pub enum Spi2RegisterAddress {
 
 impl Spi2RegisterAddress {
     /// Returns the address of a register.
+    #[must_use]
+    #[expect(
+        clippy::as_conversions,
+        reason = "the enum is `repr(u8)` and fieldless, so the cast is lossless"
+    )]
     pub const fn addr(&self) -> u8 {
         *self as u8
     }
@@ -71,7 +79,7 @@ impl From<Spi2RegisterAddress> for u8 {
 
 /// [`SPI2_WHO_AM_I`](Spi2RegisterAddress::SPI2_WHO_AM_I) (0Fh), R
 ///
-/// WHO_AM_I register (R). This is a read-only register. Its value is fixed at 70h.
+/// `WHO_AM_I` register (R). This is a read-only register. Its value is fixed at 70h.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -85,7 +93,7 @@ readable_spi2_register!(Spi2WhoAmI, Spi2RegisterAddress::SPI2_WHO_AM_I);
 
 /// [`SPI2_STATUS_REG_OIS`](Spi2RegisterAddress::SPI2_STATUS_REG_OIS) (1Eh), R
 ///
-/// The SPI2_STATUS_REG_OIS register is read by the auxiliary SPI (R).
+/// The `SPI2_STATUS_REG_OIS` register is read by the auxiliary SPI (R).
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -350,7 +358,7 @@ writable_spi2_register!(Spi2IntOis, Spi2RegisterAddress::SPI2_INT_OIS);
 
 /// [`SPI2_CTRL1_OIS`](Spi2RegisterAddress::SPI2_CTRL1_OIS) (70h), R/W
 ///
-/// The auxiliary SPI interface can write this register when the OIS_CTRL_FROM_UI bit in the.
+/// The auxiliary SPI interface can write this register when the `OIS_CTRL_FROM_UI` bit in the.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -377,7 +385,7 @@ writable_spi2_register!(Spi2Ctrl1Ois, Spi2RegisterAddress::SPI2_CTRL1_OIS);
 
 /// [`SPI2_CTRL2_OIS`](Spi2RegisterAddress::SPI2_CTRL2_OIS) (71h), R/W
 ///
-/// The auxiliary SPI interface can write this register when the OIS_CTRL_FROM_UI bit in the.
+/// The auxiliary SPI interface can write this register when the `OIS_CTRL_FROM_UI` bit in the.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -396,7 +404,7 @@ writable_spi2_register!(Spi2Ctrl2Ois, Spi2RegisterAddress::SPI2_CTRL2_OIS);
 
 /// [`SPI2_CTRL3_OIS`](Spi2RegisterAddress::SPI2_CTRL3_OIS) (72h), R/W
 ///
-/// The auxiliary SPI interface can write this register when the OIS_CTRL_FROM_UI bit in the.
+/// The auxiliary SPI interface can write this register when the `OIS_CTRL_FROM_UI` bit in the.
 #[bitfield(u8)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
