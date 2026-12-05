@@ -218,6 +218,8 @@ tasks:
       - cmd: cargo llvm-cov --workspace --all-features --lcov --output-path lcov.info {{.CLI_ARGS}}
         if: '[ "{{.NEXTEST}}" = "no" ]'
 
+  # coverage (uploads to Codecov), semver (PR-only, compares against crates.io) and
+  # wokwi (needs a token) stay CI-only; run their tasks by hand.
   ci:
     desc: Run the CI checks locally (mirrors .github/workflows/ci.yml)
     cmds:
